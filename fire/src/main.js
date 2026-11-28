@@ -6,7 +6,7 @@ import {
 import { FULLSCREEN_VS, DOWN_FS, UP_FS } from '../../src/shaders.js';
 import * as S from './shaders.js';
 import { FireSim, DOMAIN } from './sim.js';
-import { Logs, MAX_LOGS } from './logs.js';
+import { Logs, WOODS } from './logs.js';
 import { Sparks } from './sparks.js';
 import { LogMeshes } from './mesh.js';
 import { FireAudio } from './audio.js';
@@ -256,7 +256,8 @@ function addLog(fromBasket) {
   held = logs.hold(fromBasket === true ? BASKET.slice() : holdPos());
   if (!held) return;
   updateButtons();
-  hint.textContent = '把木柴移到火上，松手放下';
+  const w = WOODS[held.wood];
+  hint.textContent = `${w.name}：${w.note} · 移到火上松手放下`;
   hint.classList.remove('gone');
 }
 function dropHeld() {
@@ -278,6 +279,16 @@ function cancelHeld() {
 }
 function updateButtons() {
   document.getElementById('add').disabled = !!held || logs.freeSlot() < 0;
+  updateCold();
+}
+// a cold hearth offers a light, and says what to do
+let wasCold = false;
+function updateCold() {
+  const cold = logs.cold(), btn = document.getElementById('light');
+  btn.hidden = !(cold && logs.list.some((l) => !l.held));
+  if (cold && !wasCold && !held) { hint.textContent = '火灭了 · 从柴篮里拖几根木柴进来，再点火'; hint.classList.remove('gone'); }
+  if (!cold && wasCold) hint.classList.add('gone');
+  wasCold = cold;
 }
 
 // ---------------------------------------------------------------- events from the fire
@@ -299,6 +310,7 @@ function handleEvents() {
   }
   logs.events.length = 0;
 }
+const SAVE_KEY = 'fireplace-state-v1';
 const SIM_DT = 1 / 120;
 let simAcc = 0, simTime = 0;
 let kick = 0;      // a falling log pushes the flames aside for a moment
@@ -438,7 +450,19 @@ async function start() {
   tex.baseW = upload(baseW, { mips: true }); tex.roomW = upload(roomW, { mips: true }); tex.shareW = upload(shareW, { grey: true });
   tex.share = upload(share, { grey: true }); tex.depth = upload(depth, { grey: true }); tex.coal = upload(coal);
 
-  logs = new Logs({ speed: parseFloat(Q.get('speed')) || 1 });
+  // The fire keeps its state between visits and goes on burning while you are away.
+  let saved = null;
+  try { if (!Q.has('fresh')) saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (_) { /* no storage */ }
+  logs = new Logs({ speed: parseFloat(Q.get('speed')) || 1, saved });
+  const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(logs.save())); } catch (_) { /* private mode */ } };
+  setInterval(persist, 5000);
+  window.addEventListener('pagehide', persist);
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { persist(); hiddenAt = Date.now(); return; }
+    if (hiddenAt) { logs.skip((Date.now() - hiddenAt) / 1000); updateButtons(); }
+    hiddenAt = 0;
+  });
   logs.pack();
   sparks = new Sparks();
   sparkBatch.b = new InstanceBatch(gl, 2);
@@ -455,6 +479,7 @@ async function start() {
     if (e.code === 'Space') { spaceBlow = true; e.preventDefault(); hint.classList.add('gone'); audio?.resume(); }
     if (e.key === 'l' || e.key === 'L') addLog();
     if (e.key === 'Escape') cancelHeld();
+    if ((e.key === 'k' || e.key === 'K') && logs.cold()) { logs.kindle(); updateButtons(); }
     if (e.key === 'm' || e.key === 'M') document.getElementById('sound').click();
     if (DEBUG && e.key >= '0' && e.key <= '9') debugView = +e.key;
   });
@@ -466,14 +491,16 @@ async function start() {
   document.getElementById('view').addEventListener('click', () => { zoomTarget = zoomTarget > 0.3 ? 0 : 1; });
   window.addEventListener('keyup', (e) => { if (e.code === 'Space') spaceBlow = false; });
   document.getElementById('add').addEventListener('click', () => addLog());
+  document.getElementById('light').addEventListener('click', () => { logs.kindle(); updateButtons(); });
+  setInterval(updateCold, 2000);
   audio = new FireAudio();
   const soundBtn = document.getElementById('sound');
   soundBtn.addEventListener('click', () => soundBtn.classList.toggle('on', audio.toggle()));
   updateButtons();
-  setTimeout(() => hint.classList.add('gone'), 9000);
+  setTimeout(() => { if (!logs.cold()) hint.classList.add('gone'); }, 9000);
 
   // let the fire develop before the first frame is shown
-  const env = { time: 0, bed: 0.8, logA: logs.logA, logB: logs.logB, logC: logs.logC, logN: logs.n, push, pushF };
+  const env = { time: 0, bed: (logs.bed[0] + logs.bed[1] + logs.bed[2]) / 3, logA: logs.logA, logB: logs.logB, logC: logs.logC, logN: logs.n, push, pushF };
   for (let i = 0; i < 200; i++) { env.time = simTime += SIM_DT; sim.step(SIM_DT, env); }
 
   window.__fire = { params, sim, logs, sparks, gl, get mesh() { return mesh; }, get audio() { return audio; } };

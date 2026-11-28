@@ -15,10 +15,22 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 
+// Firewood burns differently by species.
+//   ignite: how readily it catches   flame: how big the flames   life: how long it lasts
+//   pop: how much it spits           ember: how well it holds a glow
+//   bark: tint and saturation applied to the bark texture, face: colour of the split wood
+export const WOODS = {
+  pine: { name: '松木', note: '易燃，火大，噼啪多，烧得快', ignite: 1.7, flame: 1.15, life: 0.6, pop: 2.4, ember: 0.8, bark: [1.0, 1.0, 1.0, 1.0], face: [0.80, 0.62, 0.36] },
+  oak: { name: '橡木', note: '难点着，火稳，烧得久，炭火旺', ignite: 0.55, flame: 0.85, life: 1.8, pop: 0.45, ember: 1.25, bark: [0.50, 0.48, 0.46, 0.35], face: [0.60, 0.45, 0.27] },
+  birch: { name: '桦木', note: '树皮一点就着，火苗亮', ignite: 2.3, flame: 1.0, life: 1.0, pop: 1.0, ember: 1.0, bark: [2.3, 2.3, 2.25, 0.12], face: [0.86, 0.74, 0.52] },
+};
+export const WOOD_ORDER = ['pine', 'oak', 'birch'];
+const SAVE_KEYS = ['slot', 'seed', 'wood', 'ignite', 'vol', 'char', 'glow', 'mass', 'flame'];
+
 let nextId = 1;
 
 export class Logs {
-  constructor({ speed = 1 } = {}) {
+  constructor({ speed = 1, saved = null } = {}) {
     this.speed = speed;
     this.list = [];
     this.bed = [0.75, 0.9, 0.8];      // heat of the coals: left, centre, right
@@ -29,14 +41,48 @@ export class Logs {
     this.logB = new Float32Array(32);
     this.logC = new Float32Array(32);
     // a fire that has been going for a while
-    this.spawn(0, { ignite: 1, vol: 0.62, char: 0.75, glow: 0.7, mass: 0.8 });
-    this.spawn(1, { ignite: 1, vol: 0.70, char: 0.65, glow: 0.6, mass: 0.85 });
-    this.spawn(2, { ignite: 1, vol: 0.85, char: 0.40, glow: 0.35, mass: 0.95 });
+    this.nextWood = 0;
+    if (saved && Array.isArray(saved.logs) && Array.isArray(saved.bed)) {
+      // the fire kept burning while the page was closed: restore it, then live through the gap
+      for (const s of saved.logs) if (WOODS[s.wood] && SLOTS[s.slot]) this.spawn(s.slot, s);
+      this.bed = saved.bed.slice(0, 3).map((v) => clamp01(+v || 0));
+      this.skip((Date.now() - saved.t) / 1000);
+      return;
+    }
+    this.spawn(0, { wood: 'oak', ignite: 1, vol: 0.62, char: 0.75, glow: 0.7, mass: 0.8 });
+    this.spawn(1, { wood: 'oak', ignite: 1, vol: 0.70, char: 0.65, glow: 0.6, mass: 0.85 });
+    this.spawn(2, { wood: 'birch', ignite: 1, vol: 0.85, char: 0.40, glow: 0.35, mass: 0.95 });
   }
+
+  // Live through a stretch of time nobody watched (page closed or in the background).
+  skip(seconds) {
+    let gap = Math.min(16 * 3600, Math.max(0, seconds));
+    for (; gap > 0; gap -= 2) this.update(Math.min(2, gap));
+    this.events.length = 0;
+  }
+
+  // true when nothing is burning or glowing any more
+  cold() { return this.totalFlame() < 0.03 && Math.max(...this.bed) < 0.08 && !this.list.some((l) => l.glow > 0.15 && l.ignite > 0.5); }
+
+  // A firelighter under the grate: gets a cold hearth going again.
+  kindle() {
+    this.bed = this.bed.map((b) => Math.max(b, 0.45));
+    for (const l of this.list) if (!l.held) l.ignite = Math.max(l.ignite, 0.35);
+  }
+
+  save() {
+    return {
+      t: Date.now(), bed: this.bed,
+      logs: this.list.filter((l) => !l.held).map((l) => Object.fromEntries(SAVE_KEYS.map((k) => [k, l[k]]))),
+    };
+  }
+
+  // which species the next log from the basket is
+  peekWood() { return WOOD_ORDER[this.nextWood % WOOD_ORDER.length]; }
 
   spawn(slot, s = {}) {
     const log = Object.assign({
-      id: nextId++, slot, seed: Math.random(),
+      id: nextId++, slot, seed: Math.random(), wood: 'pine',
       ignite: 0, vol: 1, char: 0, glow: 0, mass: 1, flame: 0,
       move: 1, from: null, drop: 0,
     }, s);
@@ -53,7 +99,8 @@ export class Logs {
   hold(pos) {
     const slot = this.freeSlot();
     if (slot < 0) return null;
-    const log = this.spawn(slot);
+    const log = this.spawn(slot, { wood: this.peekWood() });
+    this.nextWood++;
     log.held = pos;
     return log;
   }
@@ -128,20 +175,21 @@ export class Logs {
         }
         if (l.drop) continue;
       }
-      const blow = this.blow;
+      const blow = this.blow, W = WOODS[l.wood];
       // catching fire: slow on a dying fire, quick on a hot one
-      if (l.ignite < 1) l.ignite = Math.min(1, l.ignite + dt * sp * (0.012 + 0.16 * ambient * ambient));
+      if (l.ignite < 1) l.ignite = Math.min(1, l.ignite + dt * sp * W.ignite * (0.012 + 0.16 * ambient * ambient));
       const lit = l.ignite * l.ignite;
       // volatile fuel feeds the flames; char burns as glowing coal afterwards
       const rate = lit * (0.55 + 0.45 * clamp01(fire / 2) + 0.8 * blow);
-      l.vol = Math.max(0, l.vol - dt * sp * rate / 700);
-      l.char = Math.min(1, l.char + dt * sp * rate / 330);
-      const target = lit * Math.min(1, l.vol * 3.2) * (0.5 + 0.5 * clamp01((fire + bedMean) / 1.6)) * (1 + 0.08 * blow);
+      // a log flames for roughly twenty minutes and glows for a good while after (species vary)
+      l.vol = Math.max(0, l.vol - dt * sp * rate / (1300 * W.life));
+      l.char = Math.min(1, l.char + dt * sp * rate / 420);
+      const target = W.flame * lit * Math.min(1, l.vol * 3.2) * (0.5 + 0.5 * clamp01((fire + bedMean) / 1.6)) * (1 + 0.08 * blow);
       l.flame += (target - l.flame) * Math.min(1, dt * 0.9);
-      const glowT = clamp01(l.char * (0.45 + 0.55 * (1 - l.vol)) * (0.5 + 0.5 * ambient) + 0.6 * blow * l.char);
+      const glowT = clamp01(W.ember * l.char * (0.45 + 0.55 * (1 - l.vol)) * (0.5 + 0.5 * ambient) + 0.6 * blow * l.char);
       l.glow += (glowT - l.glow) * Math.min(1, dt * (glowT > l.glow ? 1.5 : 0.25));
-      l.mass = Math.max(0, l.mass - dt * sp * (0.6 * lit * (1 - l.vol * 0.6) + 0.5 * l.glow) / 900);
-      if (l.flame > 0.25 && Math.random() < dt * 0.22 * l.flame * (0.3 + l.vol)) {
+      l.mass = Math.max(0, l.mass - dt * sp * (0.6 * lit * (1 - l.vol * 0.6) + 0.5 * l.glow) / (2400 * W.life));
+      if (l.flame > 0.25 && Math.random() < dt * 0.22 * W.pop * l.flame * (0.3 + l.vol)) {
         const p = this.pose(l), t = Math.random();
         this.events.push({ type: 'pop', pos: lerp3(p.a, p.b, t), power: 0.3 + Math.random() * 0.7 });
       }
@@ -176,7 +224,7 @@ export class Logs {
         feed += clamp01(1 - Math.abs(x - cx) / (half + 0.12)) * (0.5 * l.flame + 0.6 * l.glow);
       }
       const target = clamp01(0.55 * feed);
-      const k = target > this.bed[i] ? 1 / 40 : 1 / 260;
+      const k = target > this.bed[i] ? 1 / 40 : 1 / 1500;
       this.bed[i] += (target - this.bed[i]) * Math.min(1, dt * sp * k);
     }
     this.pack();

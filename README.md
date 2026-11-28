@@ -40,7 +40,7 @@ python3 -m http.server 8000
 
 **<https://fog.liko.page/fire/>** · 源码在 [`fire/`](fire/)
 
-客厅里的壁炉。滚轮或双指缩放，可以凑近看火，也可以退后看整个客厅（挂画就是雾窗外的那个广场）。添柴：拉远后从左下角的柴篮里拖一根出来，或点右上角 / 按 `L`，木柴会跟着鼠标（手指），移到火上点一下（松手）放下，`Esc` 取消；拖动拨火、按住（或按住空格）吹气；不管它的话，木柴会慢慢烧成炭，火变小，最后只剩余烬。`M` 或右上角开声音。URL 参数：`?speed=8`（烧得快 8 倍）、`?debug`、`?mobile`。
+客厅里的壁炉。滚轮或双指缩放，可以凑近看火，也可以退后看整个客厅（挂画就是雾窗外的那个广场）。添柴：拉远后从左下角的柴篮里拖一根出来，或点右上角 / 按 `L`，木柴会跟着鼠标（手指），移到火上点一下（松手）放下，`Esc` 取消；拖动拨火、按住（或按住空格）吹气；不管它的话，木柴会慢慢烧成炭，火变小，最后只剩余烬。火的状态会记住：关掉页面它也在继续烧，一根柴大约烧二十分钟，过几个小时回来就是冷炉膛，放上柴点「点火」（`K`）重新生起来。柴有三种，轮流从柴篮里出来：松木易燃、火大、噼啪多、烧得快；橡木难点着、烧得久、炭火旺；桦木一点就着。`?fresh` 从一炉旺火重新开始。`M` 或右上角开声音。URL 参数：`?speed=8`（烧得快 8 倍）、`?debug`、`?mobile`。
 
 A fireplace in the same room. Add logs, poke the fire by dragging, hold to blow on it; left alone it burns down to embers. The flames are a fluid simulated live; nothing is video.
 

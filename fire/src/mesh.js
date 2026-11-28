@@ -3,7 +3,7 @@
 // baked with, charring that spreads over the wood, and embers glowing in the cracks.
 import { createProgram, setUniforms } from '../../src/gl.js';
 import { HEADER, NOISE, LOGS } from './shaders.js';
-import { SLOTS } from './logs.js';
+import { SLOTS, WOODS } from './logs.js';
 
 const NX = 64, NP = 96, STRIDE = 11;
 
@@ -176,6 +176,8 @@ uniform float uRoom;
 uniform int uSelf;
 uniform vec4 uBurn;      // char, glow, flame, seed
 uniform float uRadius;
+uniform vec4 uWood;      // tint rgb, saturation: the species of the wood
+uniform vec3 uFace;      // colour of its split wood
 out vec4 o;
 
 // distance from segment p->q to the axis of log i, against its radius: soft shadow
@@ -218,6 +220,7 @@ void main() {
   float spec = 0.0;
   if (kind < 0.5) {
     albedo = pow(texture(uBark, vUv).rgb, vec3(2.2)) * 0.8;
+    albedo = mix(vec3(dot(albedo, vec3(0.3, 0.6, 0.1))), albedo, uWood.a) * uWood.rgb;
     // tangent frame from derivatives, for the bark normal map
     vec3 dp1 = dFdx(vP), dp2 = dFdy(vP);
     vec2 du1 = dFdx(vUv), du2 = dFdy(vUv);
@@ -230,7 +233,7 @@ void main() {
     // split wood: long fibres, a few darker streaks
     float f1 = fbm3(vec3(vLocal.x * 5.0, vUv.y * 60.0, seed * 9.0));
     float f2 = vnoise3(vec3(vLocal.x * 18.0, vUv.y * 420.0, seed * 5.0));
-    albedo = mix(vec3(0.50, 0.33, 0.16), vec3(0.74, 0.56, 0.33), f1) * (0.82 + 0.3 * f2);
+    albedo = mix(uFace * 0.66, uFace, f1) * (0.82 + 0.3 * f2);
     albedo *= 1.0 - 0.35 * smoothstep(0.62, 0.8, vnoise3(vec3(vLocal.x * 3.0, vUv.y * 25.0, seed * 3.0 + 4.0)));
     float bump = vnoise3(vec3(vLocal.x * 18.0, vUv.y * 420.0 + 0.6, seed * 5.0)) - f2;
     N = normalize(N + cross(N, normalize(dFdx(vP) + 1e-6)) * bump * 0.9);
@@ -240,7 +243,7 @@ void main() {
     float d = length(q) / uRadius, a = atan(q.y, q.x);
     float wig = fbm3(vec3(q * 60.0, seed * 7.0)) * 0.12;
     float ring = 0.5 + 0.5 * sin((d + wig) * 70.0);
-    albedo = mix(vec3(0.44, 0.27, 0.13), vec3(0.68, 0.50, 0.28), smoothstep(0.1, 0.9, d)) * (0.78 + 0.26 * ring);
+    albedo = mix(uFace * 0.58, uFace * 0.92, smoothstep(0.1, 0.9, d)) * (0.78 + 0.26 * ring);
     float crack = smoothstep(0.93, 0.985, vnoise3(vec3(a * 5.0, seed * 30.0, 1.0))) * smoothstep(0.15, 0.6, d);
     albedo *= 1.0 - 0.75 * crack;
     albedo *= 0.75 + 0.25 * vnoise3(vec3(q * 900.0, 2.0));
@@ -375,7 +378,7 @@ export class LogMeshes {
       const U = Sd.map((v, k) => v * c + Up[k] * s), Vv = Sd.map((v, k) => -v * s + Up[k] * c);
       setUniforms(gl, this.prog, {
         uA: p.a, uFrame: new Float32Array([...X, ...U, ...Vv]), uScale: [L / m.len, p.r / m.radius, 0],
-        uBurn: [l.char, l.glow, l.flame, l.seed], uRadius: m.radius, uSelf: i, uErode: 0.011 * l.char * l.char,
+        uWood: WOODS[l.wood].bark, uFace: WOODS[l.wood].face, uBurn: [l.char, l.glow, l.flame, l.seed], uRadius: m.radius, uSelf: i, uErode: 0.011 * l.char * l.char,
       });
       gl.bindVertexArray(m.vao);
       gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0);
