@@ -28,7 +28,8 @@ let T = null, W = 0, H = 0, cssW = 0, cssH = 0, view = [0, 0, 1, 1];
 const tex = {};
 let camPos, camRot, tanHalf;
 let frame = 0, time = 0, fade = 0, debugView = 0;
-let zoom = 0.62, zoomTarget = 0.62;     // 0: close on the fire, 1: the whole room
+const Z0 = Q.has('zoom') ? Math.min(1, Math.max(0, parseFloat(Q.get('zoom')) || 0)) : 0.62;
+let zoom = Z0, zoomTarget = Z0;     // 0: close on the fire, 1: the whole room
 
 async function image(url) {
   const r = await fetch(url);
@@ -400,6 +401,7 @@ function tick(now) {
     uGrain: params.grain, uSeed: frame % 4096,
   });
 
+  if (window.__fire.onFrame) window.__fire.onFrame(canvas, now);      // hook for capturing stills / loops
   if (DEBUG && frame % 20 === 0) {
     dbg.style.display = 'block';
     dbg.textContent = `${fps.toFixed(0)} fps  ${W}x${H}  sim ${sim.n} x${nL}  sparks ${sparks.count}\n` +
