@@ -99,7 +99,7 @@ export class Renderer {
     this.params = {
       exposure: 0.62, bloom: 0.25, photoBoost: 1.0, ambient: 0.85, fogLightKnee: 2.5, milk: 0.42, glow: 0.7, glowKnee: 0.18, dropClear: 0.8, bloomThreshold: 2.0, grain: 0.035,
       dropSpan: 0.2, filmRefr: 0.035, filmH: 1.6, ridge: 2.6, ridgeH: 0.04,
-      veil: 0.06, roomAmb: 0.004, lift: 0.0, fogT: 1.0, kH: 0.55, microScale: 1.15,
+      veil: 0.06, roomAmb: 0.004, fire: 1.0, lift: 0.0, fogT: 1.0, kH: 0.55, microScale: 1.15,
       flow: 45, cond: 1 / 180, grow: 1 / 140,
     };
   }
@@ -400,6 +400,7 @@ export class Renderer {
       uExtS: this.extS, uLamp: lamp, uLampCol: [7.0, 4.6, 2.6], uDomDir: f.domDir,
       uDropSpan: p.dropSpan, uFilmRefr: p.filmRefr, uFilmH: p.filmH, uRidge: p.ridge, uRidgeH: p.ridgeH,
       uVeil: p.veil, uRoomAmb: p.roomAmb, uLift: p.lift, uFogT: p.fogT, uMilk: p.milk, uGlow: p.glow, uGlowKnee: p.glowKnee, uDropClear: p.dropClear, uMicroLayers: this.mobile ? 3 : 4, uKH: p.kH, uMicroScale: p.microScale,
+      uFire: (f.fire || [0, 0, 0]).map((v) => v * p.fire), uFireDir: FIRE_DIR, uFirePos: [0.2, 0.17],
     });
 
     // 8. bloom
@@ -425,6 +426,9 @@ export class Renderer {
     }
   }
 }
+
+// the fireplace is behind the viewer, low and to the left: its reflection sits low on the left of the pane
+const FIRE_DIR = norm3([-0.45, -0.42, 0.79]);
 
 function norm3(v) {
   const l = Math.hypot(v[0], v[1], v[2]);

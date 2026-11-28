@@ -4,6 +4,7 @@ import { Scene } from './scene.js';
 import { Drops, Field } from './drops.js';
 import { Input } from './input.js';
 import { Crystals, AirSnow } from './snow.js';
+import { Logs } from '../fire/src/logs.js';
 
 const DEBUG = new URLSearchParams(location.search).has('debug');
 const MOBILE = new URLSearchParams(location.search).has('mobile') ||   // ?mobile forces the phone configuration
@@ -40,6 +41,40 @@ let size = null;
 let seeded = false;
 let interacted = false;
 const stat = { fps: 60, ms: 0, acc: 0, frames: 0, t0: performance.now() };
+
+// The fireplace (fire/) is in the same room, behind you. It keeps its state in this origin's
+// storage, so the fire you left burning there is still burning here: same logs, same evening,
+// and its light reaches the pane. When it has gone cold the window is just a window again.
+const FIRE_KEY = 'fireplace-state-v1';
+const NO_FIRE = new URLSearchParams(location.search).has('nofire');
+let hearth = null;
+const fireCol = [0, 0, 0];
+function loadHearth() {
+  if (NO_FIRE) return;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(FIRE_KEY) || 'null'); } catch (_) { /* no storage */ }
+  try { hearth = new Logs({ saved }); } catch (_) { hearth = null; }
+}
+function fireLight(dt, t) {
+  if (!hearth) return fireCol.fill(0);
+  hearth.update(dt);
+  hearth.events.length = 0;
+  const flame = Math.min(3, hearth.totalFlame());
+  const bed = (hearth.bed[0] + hearth.bed[1] + hearth.bed[2]) / 3;
+  const glowL = hearth.list.reduce((a, l) => a + l.glow * l.mass, 0);
+  const fl = flame / 3, em = Math.min(1, 0.6 * bed + 0.15 * glowL);
+  // flames flicker; embers only breathe
+  const flick = 1 + fl * (0.16 * Math.sin(t * 7.1 + 2.0 * Math.sin(t * 1.7)) + 0.11 * Math.sin(t * 12.9 + 1.4 * Math.sin(t * 3.1))
+                        + 0.07 * Math.sin(t * 23.3 + Math.sin(t * 5.3)))
+                   + 0.04 * Math.sin(t * 0.9 + Math.sin(t * 0.37));
+  const I = (1.1 * fl + 0.28 * em) * flick;
+  // flame light is yellow-orange, coal light deep red-orange
+  const w = fl / Math.max(fl + 0.25 * em, 1e-4);
+  fireCol[0] = I;
+  fireCol[1] = I * (0.30 + 0.24 * w);
+  fireCol[2] = I * (0.07 + 0.10 * w);
+  return fireCol;
+}
 
 function report(e) {
   cancelAnimationFrame(raf);
@@ -284,6 +319,7 @@ function loop(t) {
       scene, par: world.par, crystals, air,
       drops: { data: drops.data, count: n },
       gravity: world.gravity, domDir: scene.domDir,
+      fire: fireLight(dt, time),
     });
     ev.reset();
   } catch (e) {
@@ -370,7 +406,7 @@ function startGL() {
   if (crystalAtlas) renderer.uploadCrystalAtlas(crystalAtlas);
   if (photoImgs.photo) renderer.uploadPhoto(photoImgs.photo, 'photo');
   if (photoImgs.aux) renderer.uploadPhoto(photoImgs.aux, 'aux');
-  if (DEBUG) window.__fog = { renderer, drops, field, world, gl, scene, crystals, air, gust: () => scene.gust() };
+  if (DEBUG) window.__fog = { get hearth() { return hearth; }, renderer, drops, field, world, gl, scene, crystals, air, gust: () => scene.gust() };
   applySize(true);
   last = 0;
   raf = requestAnimationFrame(loop);
@@ -393,7 +429,11 @@ try {
       startGL();
     } catch (e) { report(e); }
   });
-  document.addEventListener('visibilitychange', () => { last = 0; });
+  document.addEventListener('visibilitychange', () => { last = 0; if (!document.hidden) loadHearth(); });
+  // back from the fireplace page (bfcache), or it changed in another tab
+  window.addEventListener('pageshow', (e) => { if (e.persisted) loadHearth(); });
+  window.addEventListener('storage', (e) => { if (e.key === FIRE_KEY) loadHearth(); });
+  loadHearth();
   startGL();
   loadPhoto();
   loadCrystals();

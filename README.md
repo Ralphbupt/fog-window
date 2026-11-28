@@ -4,6 +4,8 @@
 
 一扇起雾的窗户。窗外是冬天傍晚的瑞士楚格广场，下着雪；用手指（或鼠标）在玻璃上画，擦开的地方会露出清晰的街景，水被推开后聚成水滴，攒够了就顺着玻璃滑下去；过一会儿雾又慢慢长回来，之前画过的痕迹会隐约重新浮现。全部是浏览器里的实时 WebGL2 渲染，没有视频。
 
+壁炉就在你身后：雾窗和[壁炉](https://fog.liko.page/fire/)共用同一炉火。那边火烧得旺，这边的雾就被映得暖、擦开的玻璃上能看到壁炉的倒影、水珠上有跳动的暖色高光；火小了光就暗下去，炉子凉了窗户就只是窗户。（`?nofire` 关掉。）
+
 A fogged window on a snowy evening. Draw on the glass with your finger or mouse: the fog clears, the water you push aside beads up and runs down the pane, and over time the fog grows back — with ghosts of what you drew. Everything is rendered in real time with WebGL2; no video, no build step.
 
 ## 玩法 / Controls

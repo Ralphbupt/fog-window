@@ -783,12 +783,27 @@ uniform float uDropClear;
 uniform float uKH;
 uniform float uMicroScale;
 uniform int uMicroLayers;
+uniform vec3 uFire;       // light of the fireplace behind the viewer (rgb, flickering; 0 when it is out)
+uniform vec3 uFireDir;    // direction toward it, as a reflected ray sees it
+uniform vec2 uFirePos;    // where its mirror image sits on the pane (uv)
 out vec4 o;
 
 vec3 interior(vec3 r) {
   vec3 c = mix(vec3(0.004, 0.0035, 0.003), vec3(0.030, 0.022, 0.015), smoothstep(-0.7, 0.9, r.y));
   c += vec3(1.0, 0.75, 0.5) * 0.06 * pow(max(dot(r, uLamp), 0.0), 6.0);
+  // the fireplace: a bright opening in a room it also lights up
+  float fd = max(dot(r, uFireDir), 0.0);
+  c += uFire * (0.012 * fd * fd + 0.35 * pow(fd, 60.0));
   return c;
+}
+// the fireplace reflected in clear glass: the bright mouth of the firebox, a dimmer mantel-and-room
+// glow around it. Soft: it is metres away and the eye is focused on the pane.
+vec3 fireMirror(vec2 uv, vec2 wob) {
+  vec2 d = (uv + wob - uFirePos) * vec2(uAspect, 1.0);
+  vec2 q = abs(d - vec2(0.0, 0.02)) - vec2(0.085, 0.055);
+  float box = 1.0 - smoothstep(-0.02, 0.035, length(max(q, 0.0)) + min(max(q.x, q.y), 0.0));
+  float halo = exp(-dot(d, d) / 0.05);
+  return uFire * (box * 0.45 + halo * 0.07);
 }
 // colour of light scattered by the fog: cool blue or warm amber, never lavender, salmon or teal
 vec3 fogGrade(vec3 c) {
@@ -946,7 +961,10 @@ void main() {
   // milky veil: light scattered by the fog (local glow + the scene average) plus the room
   // the veil takes its colour from what is behind; warm room light from below and behind the viewer
   vec3 roomLight = vec3(1.0, 0.68, 0.36) * uRoomAmb * (0.25 + 0.9 * smoothstep(0.6, 0.0, uv.y));
-  vec3 veil = (hzW * uVeil + gAvg * uLift + roomLight) * m.dens;
+  // firelight from behind: the droplets scatter it back, warmest on the side nearer the fireplace
+  vec2 fd = (uv - uFirePos) * vec2(uAspect, 1.0);
+  vec3 fireFog = uFire * (0.035 + 0.09 * exp(-dot(fd, fd) / 0.7));
+  vec3 veil = (hzW * uVeil + gAvg * uLift + roomLight + fireFog) * m.dens;
 
   // beads: fine texture on top, roughly energy-neutral around the fogged view
   vec2 bnxy = m.n / max(1.0, length(m.n));
@@ -957,8 +975,10 @@ void main() {
   beadIn = mix(beadIn, vec3(dot(beadIn, vec3(0.2126, 0.7152, 0.0722))), 0.35 * uDropClear);   // clear water, not amber grit
   float tir = smoothstep(0.55, 0.97, bl);
   float bspec = pow(max(dot(br, uLamp), 0.0), 180.0);
+  float bfire = pow(max(dot(br, uFireDir), 0.0), 120.0);
   vec3 beadCol = beadIn * (1.3 - 0.75 * tir) + interior(br) * (0.4 + 1.2 * tir)
-               + uLampCol * mix(vec3(1.0), vec3(0.75, 0.95, 1.25), uDropClear) * bspec * (0.25 + 0.75 * m.rnd) * 0.25;
+               + uLampCol * mix(vec3(1.0), vec3(0.75, 0.95, 1.25), uDropClear) * bspec * (0.25 + 0.75 * m.rnd) * 0.25
+               + uFire * bfire * (0.25 + 0.75 * m.rnd) * 0.5;
   vec3 fogCol = mix(seen, beadCol, m.cov * max(k, 0.5)) + veil;
   // the fog's own milky body: droplets scatter the soft room light and sky light back toward the
   // viewer. Neutral-cool white, scaled by density; fresh fog (small droplets, or breath) is whitest.
@@ -990,6 +1010,7 @@ void main() {
   vec3 rf = reflect(V, nF);
   fogCol = mix(fogCol, fogView, 0.25 * ridgeAmp * max(ridge, 0.0) * (1.0 - k));
   fogCol += interior(rf) * (0.004 + 0.035 * k);
+  fogCol += fireMirror(uv, nF.xy * 0.02) * (1.0 - k);
   fogCol += texture(uHazeM, uv).rgb * edgeK * filmP * 0.6;   // a wet stroke edge catches the glow behind it
 
   // ---- drop shading: a tiny wide-angle lens -> sharper, inverted, minified scene
@@ -1016,7 +1037,7 @@ void main() {
   // what the misted glass right around the drop looks like (under the drop itself the fog has been
   // drunk, so fogCol here would be the sharp, warm photo)
   float mkR = uMilk * thick * 0.8 * fa;
-  vec3 fogRef = mix(clearView, fogView * (1.0 - 0.35 * mkR) + vec3(0.30, 0.335, 0.39) * mkR + glowW * uGlow * thick * fa, fa);
+  vec3 fogRef = mix(clearView, fogView * (1.0 - 0.35 * mkR) + vec3(0.30, 0.335, 0.39) * mkR + glowW * uGlow * thick * fa + fireFog * 0.8, fa);
   float fogRefL = dot(fogRef, LW);
   // A drop is a tiny wide-angle lens: it averages a big patch of the dark, warm square into its
   // disc. Seen raw that reads as an orange-brown speck (dirt). Real water shows a clean, nearly
@@ -1030,6 +1051,7 @@ void main() {
   vec3 dr = reflect(V, n);
   float dl = max(dot(dr, uLamp), 0.0);
   float dSpec = pow(dl, 900.0) * 0.6;
+  float dFire = pow(max(dot(dr, uFireDir), 0.0), 400.0);
   vec2 en = n.xy / max(length(n.xy), 1e-4);
   float cres = smoothstep(0.3, 0.06, hn) * smoothstep(0.0, 0.05, hn) * pow(max(dot(en, -uDomDir), 0.0), 3.0);
   // water catches the lights: a pinpoint on the side of the drop facing the brightest glow
@@ -1050,11 +1072,12 @@ void main() {
   // full lens (medium / large drops): crisp image, thin neutral darker rim
   vec3 lensCol = refr * (1.0 - F) * (1.0 - 0.45 * edge) * (1.0 - 0.18 * rimD)
                + refl * F * 0.7
-               + vec3(0.95, 0.97, 1.0) * (dSpec * 4.0 + wSpec * 2.2 * uDropClear)
+               + vec3(0.95, 0.97, 1.0) * (dSpec * 4.0 + wSpec * 2.2 * uDropClear) + uFire * dFire * 1.5
                + vec3(dot(hzW, LW)) * cres * 0.8
                + vec3(glowL) * glintD * min(lstr * 40.0, 1.0) * 2.0;
   // tiny drops: almost the misted glass itself, a faint edge and the highlight
   vec3 tinyCol = fogRef * (1.0 - 0.10 * edge) + vec3(0.30, 0.335, 0.39) * uMilk * rimD * smoothstep(0.0, 0.05, hn) * 0.35
+               + uFire * dFire * 0.8
                + vec3(0.95, 0.97, 1.0) * wSpec * 1.6 * uDropClear;
   vec3 dropCol = mix(tinyCol, lensCol, big);
   // no saturated rims, ever: the outer band is pulled to neutral
