@@ -1,0 +1,18 @@
+Backdrop photograph
+===================
+
+Title:   CH.ZG.Zug Landsgemeindeplatz Restaurant Platzmühle 16x9+R 8192x4608.jpg
+         (Landsgemeinde Square in Zug at blue hour, Switzerland)
+Author:  Roy Egloff
+Source:  https://commons.wikimedia.org/wiki/File:CH.ZG.Zug_Landsgemeindeplatz_Restaurant_Platzm%C3%BChle_16x9%2BR_8192x4608.jpg
+Licence: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+         https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes: the original 8192x4608 file was downscaled to 3840x2160 (zug_blue_hour_3840.jpg).
+Derived files made from it by bake/photo.py (same licence, CC BY-SA 4.0):
+  outside_2560.webp  downscaled to 2560x1440, WebP
+  outside_1600.webp  downscaled to 1600x900, WebP (phones)
+  outside_640.jpg    downscaled to 640x360 preview
+  aux_960.png        derived masks: light boost, coarse depth, sky
+In the page the photo is shown behind simulated fog, drops and falling snow, and its lamps and
+lit windows are brightened.

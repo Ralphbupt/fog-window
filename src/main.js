@@ -1,0 +1,402 @@
+import { createContext, showError, GLError } from './gl.js';
+import { Renderer, EventQueue, VIEW_NAMES } from './renderer.js';
+import { Scene } from './scene.js';
+import { Drops, Field } from './drops.js';
+import { Input } from './input.js';
+import { Crystals, AirSnow } from './snow.js';
+
+const DEBUG = new URLSearchParams(location.search).has('debug');
+const MOBILE = new URLSearchParams(location.search).has('mobile') ||   // ?mobile forces the phone configuration
+  matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const canvas = document.getElementById('c');
+const hint = document.getElementById('hint');
+const btn = document.getElementById('breath');
+const dbg = document.getElementById('debug');
+
+// Gravity in screen space (CSS px, y down). Kept as a variable so device tilt can drive it later.
+const world = {
+  gravity: { x: 0, y: 1 },
+  // viewer offset in [-1, 1]^2 (pointer now; device tilt later) and the eased parallax it drives
+  view: { x: 0, y: 0 },
+  par: [0, 0],
+};
+const PARALLAX = 0.015;   // scene-uv shift of the nearest layer at full viewer offset
+
+const ev = new EventQueue();
+ev.debug = DEBUG;
+const scene = new Scene();
+const field = new Field();
+const drops = new Drops(field);
+const crystals = new Crystals();
+const air = new AirSnow(MOBILE);
+
+let gl = null;
+let renderer = null;
+let raf = 0;
+let last = 0;
+let time = 0;
+let view = 0;
+let size = null;
+let seeded = false;
+let interacted = false;
+const stat = { fps: 60, ms: 0, acc: 0, frames: 0, t0: performance.now() };
+
+function report(e) {
+  cancelAnimationFrame(raf);
+  raf = 0;
+  if (e instanceof GLError) showError(e.message, e.detail);
+  else showError('Runtime error: ' + (e && e.message ? e.message : String(e)), e && e.stack ? e.stack : '');
+  console.error(e);
+}
+
+// Phones get a cheaper configuration; a dynamic resolution scale steps down if frames are slow.
+let renderScale = 1;
+const perf = { t0: 0, frames: 0, checks: 0 };
+function adaptResolution(now) {
+  if (!perf.t0) { perf.t0 = now; perf.frames = 0; return; }
+  perf.frames++;
+  const el = now - perf.t0;
+  if (el < 1500) return;
+  const fps = perf.frames / (el / 1000);
+  perf.t0 = now; perf.frames = 0;
+  if (perf.checks++ > 8) return;                  // settle after the first ~12 s
+  if (fps < 55 && renderScale > 0.62) {
+    renderScale = Math.max(0.62, renderScale * 0.85);
+    if (DEBUG) console.log(`[perf] ${fps.toFixed(0)} fps -> render scale ${renderScale.toFixed(2)}`);
+  }
+}
+
+function measure() {
+  const cssW = Math.max(1, window.innerWidth), cssH = Math.max(1, window.innerHeight);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cap = (MOBILE ? 1.1e6 : 1.9e6) * renderScale * renderScale;
+  let W = cssW * dpr, H = cssH * dpr;
+  if (W * H > cap) { const k = Math.sqrt(cap / (W * H)); W *= k; H *= k; }
+  return { cssW, cssH, W: Math.round(W), H: Math.round(H) };
+}
+
+function applySize(force) {
+  const s = measure();
+  if (!force && size && s.W === size.W && s.H === size.H && s.cssW === size.cssW && s.cssH === size.cssH) return;
+  size = s;
+  canvas.width = s.W;
+  canvas.height = s.H;
+  renderer.resize(s.cssW, s.cssH, s.W, s.H);
+}
+
+function smoothstep(a, b, x) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+// ---- tilt: the phone's orientation sets gravity for the water (drops, weeping film).
+// Smoothed; a phone held roughly upright gives straight-down gravity. Snow is left world-down.
+const tilt = { on: false, gx: 0, gy: 1, asked: false };
+function onOrientation(e) {
+  if (e.beta == null || e.gamma == null) return;
+  tilt.on = true;
+  const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
+  // gravity in the device's screen plane (portrait: x right, y down)
+  let dx = Math.sin(g) * Math.cos(b), dy = Math.sin(b);
+  const a = ((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0) * Math.PI / 180;
+  const sx = dx * Math.cos(a) + dy * Math.sin(a);
+  const sy = -dx * Math.sin(a) + dy * Math.cos(a);
+  const len = Math.hypot(sx, sy);
+  if (len < 0.25) return;                        // lying flat: keep the last direction
+  tilt.tx = sx / len; tilt.ty = sy / len;
+}
+function updateTilt() {
+  if (!tilt.on || tilt.tx === undefined) return;
+  let ang = Math.atan2(tilt.tx, tilt.ty);         // 0 = straight down
+  if (Math.abs(ang) < 0.2) ang = 0;               // dead zone: held normally = straight down
+  else ang -= Math.sign(ang) * 0.2;
+  const tx = Math.sin(ang), ty = Math.cos(ang);
+  tilt.gx += (tx - tilt.gx) * 0.08;
+  tilt.gy += (ty - tilt.gy) * 0.08;
+  const l = Math.hypot(tilt.gx, tilt.gy) || 1;
+  world.gravity.x = tilt.gx / l;
+  world.gravity.y = tilt.gy / l;
+}
+function enableTilt() {
+  if (tilt.asked || typeof DeviceOrientationEvent === 'undefined') return;
+  tilt.asked = true;
+  const start = () => addEventListener('deviceorientation', onOrientation);
+  if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+    // iOS: must be asked from a user gesture; silently keep fixed gravity if refused
+    DeviceOrientationEvent.requestPermission().then((r) => { if (r === 'granted') start(); }).catch(() => {});
+  } else start();
+}
+if (DEBUG) window.__tilt = (beta, gamma) => onOrientation({ beta, gamma });
+
+// ---- strokes
+const WATER_K = 0.1;
+
+// Local low points along a stroke (y down), lowest first.
+function weep(s) {
+  if (DEBUG) window.__lastStroke = s;
+  const P = s.pts;
+  if (!P.length || s.water < 40) return;
+  const lows = [];
+  for (let i = 0; i < P.length; i++) {
+    const p = P[i];
+    const reach = p.R * 2.5;
+    let low = true;
+    for (let j = 0; j < P.length && low; j++) {
+      if (j === i) continue;
+      const q = P[j];
+      if (Math.abs(q.x - p.x) < reach && q.y > p.y + 0.5) low = false;
+    }
+    if (low && !lows.some((l) => Math.abs(l.x - p.x) < Math.max(l.R, p.R) * 3)) lows.push(p);
+  }
+  lows.sort((a, b) => b.y - a.y);
+  const use = lows.slice(0, 3);
+  const share = use.length === 1 ? [1] : use.length === 2 ? [0.7, 0.3] : [0.6, 0.25, 0.15];
+  use.forEach((p, i) => {
+    const vol = s.water * share[i];
+    if (vol > 25) drops.addFeed(p.x + (Math.random() - 0.5) * p.R * 0.3, p.y + p.R * 0.8, vol, 2 + Math.random() * 3);
+  });
+}
+// fingertip track ~16 mm: wide, narrowing only a little with speed
+function strokeRadius(sp, pf) { return 26 * (1.0 - 0.18 * sp) * pf; }
+
+const hooks = {
+  // Parameters are given at both ends and interpolated in the shader, so speed changes
+  // never produce steps; MAX blending makes the overlapping capsule ends safe.
+  segment(s, x0, y0, x1, y1, sp0, sp1, pf0, pf1) {
+    const R0 = strokeRadius(sp0, pf0), R1 = strokeRadius(sp1, pf1);
+    // sample the fog just ahead of the finger: under it, the previous segments already wiped it
+    const L0 = Math.hypot(x1 - x0, y1 - y0) || 1;
+    let fog = field.fogAt(x1 + (x1 - x0) / L0 * R1 * 1.3, y1 + (y1 - y0) / L0 * R1 * 1.3, 0.8);
+    // a long segment (sparse pointer events) also wipes fog along its own length, which the
+    // (frame-delayed) field still shows: average it in, so the budget does not depend on event count
+    if (L0 > 2 * R1) {
+      const n = Math.min(8, Math.ceil(L0 / R1));
+      let a = fog;
+      for (let i = 1; i < n; i++) a += field.fogAt(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 0.8);
+      fog = a / n;
+    }
+    const wipe = (sp) => 1.0;                                // every stroke clears its core completely
+    const film = (sp) => (0.13 - 0.05 * sp) * fog + 0.02;    // the wiped fog becomes a thin film
+    const sloppy = 0.6 * smoothstep(0.3, 1.0, (sp0 + sp1) / 2);   // faint streaks in the fringe of fast strokes
+    ev.segment(x0, y0, x1, y1, R0, wipe(sp0), film(sp0), 0.95 * fog, 0.85, sloppy, 0, 1, R1, wipe(sp1), film(sp1));
+    drops.wipeStroke(x0, y0, x1, y1, Math.max(R0, R1) * 1.15, ev);   // whole cleared width, incl. the soft edge
+    drops.strokeBeads(x0, y0, x1, y1, R1, fog, 1 - sp1);
+    // water budget: wiped fog volume; fast strokes push less of it into the track
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    // (a flick still leaves less water, but sparse fast events must not starve a long stroke)
+    s.water += fog * len * (R0 + R1) * (1 - 0.6 * (sp0 + sp1) / 2) * WATER_K;
+    // stroke polyline for the low-point search, densified so a single long segment has the same
+    // shape as many short ones
+    const lp = s.pts[s.pts.length - 1];
+    const gap = Math.hypot(x1 - lp.x, y1 - lp.y);
+    if (gap > 6) {
+      const k = Math.min(200, Math.ceil(gap / 8));
+      for (let i = 1; i <= k; i++) s.pts.push({ x: lp.x + (x1 - lp.x) * i / k, y: lp.y + (y1 - lp.y) * i / k, R: R1 });
+    }
+  },
+  // Stroke finished: the film drains to the stroke's low points and beads up there.
+  end(s) { weep(s); },
+  // A press without movement leaves a round fingertip print. Moving strokes need no
+  // separate caps: every segment is a capsule, and MAX blending keeps overlaps clean.
+  tap(x, y, pf) {
+    const R = strokeRadius(0.0, pf) * 0.85;
+    const fog = field.fogAt(x, y, 0.8);
+    ev.segment(x, y, x, y, R, 1.0, 0.2 * fog + 0.02, 0.95 * fog, 0.85, 0, 0, 1);
+    drops.wipeStroke(x, y, x, y, R * 0.9, ev);
+  },
+  firstGesture() { enableTilt(); },
+  interacted() {
+    if (interacted) return;
+    interacted = true;
+    hint.classList.add('gone');
+  },
+  touch() {
+    btn.classList.add('show');
+    hint.textContent = '用手指在玻璃上画 · 长按或按住「呵气」呵气';
+  },
+  key(e) {
+    const k = e.key.toLowerCase();
+    if (k === 'r') { renderer?.refog(false); hooks.interacted(); }
+    else if (k === 'c') { renderer?.refog(true); hooks.interacted(); }
+    else if (DEBUG && /^[0-9]$/.test(k)) view = +k;
+  },
+};
+
+// ---- residue doodles left by someone earlier: invisible until the glass re-fogs
+function seedResidue(W, H) {
+  const cx = W * 0.73, cy = H * 0.3, s = Math.min(W, H) * 0.0085;
+  let px = null, py = null;
+  for (let i = 0; i <= 64; i++) {
+    const t = (i / 64) * Math.PI * 2;
+    const x = cx + s * 16 * Math.pow(Math.sin(t), 3);
+    const y = cy - s * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+    if (px !== null) ev.segment(px, py, x, y, 12, 0, 0, 0, 0.9, 0, 0, 1);
+    px = x; py = y;
+  }
+  // a wavy line and a short tick, lower left
+  px = null;
+  for (let i = 0; i <= 40; i++) {
+    const x = W * 0.12 + i * W * 0.006, y = H * 0.62 + Math.sin(i * 0.35) * H * 0.025;
+    if (px !== null) ev.segment(px, py, x, y, 11, 0, 0, 0, 0.8, 0, 0, 1);
+    px = x; py = y;
+  }
+}
+
+function loop(t) {
+  raf = requestAnimationFrame(loop);
+  if (document.hidden) { last = 0; return; }      // paused while the tab is hidden
+  const t0 = performance.now();
+  adaptResolution(t0);
+  updateTilt();
+  try {
+    let dt = last ? (t - last) / 1000 : 1 / 60;
+    last = t;
+    dt = Math.min(Math.max(dt, 0), 1 / 30);   // clamp: no explosions after a background tab
+    time += dt;
+    applySize(false);
+    if (!seeded) {
+      drops.seed(size.cssW, size.cssH, ev);
+      seedResidue(size.cssW, size.cssH);
+      seeded = true;
+    }
+    const b = input.breath(dt, size.cssW, size.cssH);
+    if (b) {
+      ev.breath(b.x, b.y, b.R, b.amount, b.seed);
+      // warm breath melts landed crystals, and the edge of the drifts if it reaches the bottom
+      crystals.meltNear(b.x, b.y, b.R * 0.8);
+      if (b.y + b.R * 0.8 > size.cssH - 90 && Math.random() < dt * 0.8) crystals.meltDrift(b.x, b.R);
+    }
+    // a running drop melts any crystal it passes
+    for (const d of drops.list) if (d.moving) crystals.meltNear(d.x, d.y, d.r);
+    world.view.x = (input.last.x / size.cssW) * 2 - 1;
+    world.view.y = (input.last.y / size.cssH) * 2 - 1;
+    const ke = 1 - Math.exp(-dt * 2.2);   // eased, so the world drifts rather than jumps
+    world.par[0] += (-world.view.x * PARALLAX / (size.W / size.H) - world.par[0]) * ke;
+    world.par[1] += (-world.view.y * PARALLAX * 0.6 - world.par[1]) * ke;
+    scene.par = world.par;
+    scene.update(dt, time, size.W / size.H);
+    crystals.update(dt, size.cssW, size.cssH, scene, size.W / size.H);
+    air.update(dt, time, size.cssW, size.cssH, scene, world.par);
+    drops.update(dt, { ev, gravity: world.gravity, cssW: size.cssW, cssH: size.cssH });
+    const n = drops.fill();
+    renderer.render({
+      dt, time, ev, view,
+      scene, par: world.par, crystals, air,
+      drops: { data: drops.data, count: n },
+      gravity: world.gravity, domDir: scene.domDir,
+    });
+    ev.reset();
+  } catch (e) {
+    report(e);
+    return;
+  }
+  if (DEBUG) {
+    const ms = performance.now() - t0;
+    stat.frames++;
+    stat.acc += ms;
+    const now = performance.now();
+    if (now - stat.t0 > 500) {
+      stat.fps = (stat.frames * 1000) / (now - stat.t0);
+      stat.ms = stat.acc / stat.frames;
+      stat.frames = 0; stat.acc = 0; stat.t0 = now;
+      const T = renderer.T;
+      dbg.textContent =
+        `${stat.fps.toFixed(1)} fps   cpu ${stat.ms.toFixed(2)} ms/frame\n` +
+        `canvas ${size.W}x${size.H}  css ${size.cssW}x${size.cssH}  px/css ${(size.W / size.cssW).toFixed(2)}\n` +
+        `sim ${T.stateR.w}x${T.stateR.h}  drops ${drops.list.length}  moving ${drops.list.filter((d) => d.moving).length}\n` +
+        `float: ${renderer.floatExt}  readback ${field.valid ? 'ok' : '—'}\n` +
+        `view [${view}] ${VIEW_NAMES[view]}   keys 0-9`;
+    }
+  }
+}
+
+function onReadback(data, w, h) {
+  field.set(data, w, h, size.cssW, size.cssH);
+  drops.collectFilm(ev, time);
+}
+
+// The photograph outside: a small preview first so nothing waits, then the full image and the
+// baked aux map (light boost, depth, sky) and lamp positions. Kept for context restores.
+const photoImgs = {};
+async function loadImage(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(url + ' ' + r.status);
+  return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+}
+async function loadPhoto() {
+  const t0 = performance.now();
+  const log = (m) => DEBUG && console.log(`[photo] ${m} at ${(performance.now() - t0).toFixed(0)} ms`);
+  try {
+    const metaP = fetch('assets/photo/photo.json').then((r) => r.json());
+    const auxP = loadImage('assets/photo/aux_960.png');
+    photoImgs.photo = await loadImage('assets/photo/outside_640.jpg');
+    renderer?.uploadPhoto(photoImgs.photo, 'photo');
+    log('preview');
+    scene.setPhotoMeta(await metaP);
+    photoImgs.aux = await auxP;
+    renderer?.uploadPhoto(photoImgs.aux, 'aux');
+    log('aux');
+    // big screens get the 2560 px photo; phones and small windows the 1600 px one
+    const px = Math.max(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2);
+    photoImgs.photo = await loadImage(px > 1700 && !MOBILE ? 'assets/photo/outside_2560.webp' : 'assets/photo/outside_1600.webp');
+    renderer?.uploadPhoto(photoImgs.photo, 'photo');
+    log('full photo');
+  } catch (e) {
+    console.warn('photo not loaded', e);
+  }
+}
+
+// Snow crystals are baked offline (bake/, Gravner-Griffeath model) into one atlas image.
+let crystalAtlas = null;
+async function loadCrystals() {
+  const t0 = performance.now();
+  try {
+    const [manifest, blob] = await Promise.all([
+      fetch('assets/crystals/manifest.json').then((r) => r.json()),
+      fetch('assets/crystals/atlas.png').then((r) => { if (!r.ok) throw new Error('atlas.png ' + r.status); return r.blob(); }),
+    ]);
+    crystalAtlas = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    renderer?.uploadCrystalAtlas(crystalAtlas);
+    for (let i = 0; i < manifest.count; i++) crystals.tileReady(i);
+    if (DEBUG) console.log(`[crystal] atlas loaded: ${manifest.count} crystals, ${blob.size} bytes, ${(performance.now() - t0).toFixed(0)} ms`);
+  } catch (e) {
+    console.warn('snow crystal atlas not loaded', e);
+  }
+}
+
+function startGL() {
+  renderer = new Renderer(gl, { mobile: MOBILE });
+  renderer.onReadback = onReadback;
+  if (crystalAtlas) renderer.uploadCrystalAtlas(crystalAtlas);
+  if (photoImgs.photo) renderer.uploadPhoto(photoImgs.photo, 'photo');
+  if (photoImgs.aux) renderer.uploadPhoto(photoImgs.aux, 'aux');
+  if (DEBUG) window.__fog = { renderer, drops, field, world, gl, scene, crystals, air, gust: () => scene.gust() };
+  applySize(true);
+  last = 0;
+  raf = requestAnimationFrame(loop);
+}
+
+let input;
+try {
+  if (DEBUG) dbg.style.display = 'block';
+  if (matchMedia('(pointer: coarse)').matches) hooks.touch();
+  gl = createContext(canvas);
+  input = new Input(canvas, btn, hooks);
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    cancelAnimationFrame(raf);
+    raf = 0;
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    try {
+      field.valid = false;
+      startGL();
+    } catch (e) { report(e); }
+  });
+  document.addEventListener('visibilitychange', () => { last = 0; });
+  startGL();
+  loadPhoto();
+  loadCrystals();
+} catch (e) {
+  report(e);
+}

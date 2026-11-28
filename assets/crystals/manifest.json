@@ -1,0 +1,93 @@
+{
+ "tile": 256,
+ "cols": 4,
+ "rows": 3,
+ "count": 12,
+ "channels": "R coverage, G crystal mass (normalised), B attachment time (0..1)",
+ "crystals": [
+  {
+   "tile": 0,
+   "name": "p03_plate_dendrite_ends_13r",
+   "steps": 5000,
+   "radius_cells": 95,
+   "mass_norm": 1.0958
+  },
+  {
+   "tile": 1,
+   "name": "p04_ribs_14r",
+   "steps": 9800,
+   "radius_cells": 93,
+   "mass_norm": 1.8232
+  },
+  {
+   "tile": 2,
+   "name": "p05_stellar_dendrite_2br",
+   "steps": 2400,
+   "radius_cells": 96,
+   "mass_norm": 1.8735
+  },
+  {
+   "tile": 3,
+   "name": "p06_sectored_plate_2tr",
+   "steps": 9000,
+   "radius_cells": 94,
+   "mass_norm": 3.2184
+  },
+  {
+   "tile": 4,
+   "name": "p07_sectored_15bl",
+   "steps": 2200,
+   "radius_cells": 96,
+   "mass_norm": 1.9469
+  },
+  {
+   "tile": 5,
+   "name": "p09_rimmed_plate_15br",
+   "steps": 2400,
+   "radius_cells": 96,
+   "mass_norm": 1.3193
+  },
+  {
+   "tile": 6,
+   "name": "p10_broad_beta_2_6",
+   "steps": 7600,
+   "radius_cells": 93,
+   "mass_norm": 3.2538
+  },
+  {
+   "tile": 7,
+   "name": "p12_sectored_rho_45",
+   "steps": 8400,
+   "radius_cells": 93,
+   "mass_norm": 1.3943
+  },
+  {
+   "tile": 8,
+   "name": "p13_stellar_plate_mu_09",
+   "steps": 14400,
+   "radius_cells": 93,
+   "mass_norm": 1.4598
+  },
+  {
+   "tile": 9,
+   "name": "p14_fern_kappa_low",
+   "steps": 2000,
+   "radius_cells": 99,
+   "mass_norm": 1.6401
+  },
+  {
+   "tile": 10,
+   "name": "p15_sectored_beta_2_7",
+   "steps": 9000,
+   "radius_cells": 93,
+   "mass_norm": 3.7101
+  },
+  {
+   "tile": 11,
+   "name": "p17_stellar_17",
+   "steps": 8200,
+   "radius_cells": 93,
+   "mass_norm": 3.0975
+  }
+ ]
+}
