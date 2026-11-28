@@ -16,8 +16,11 @@ A fogged window on a snowy evening. Draw on the glass with your finger or mouse:
 | 呵气 Breathe | 按住空格 | 长按，或按住「呵气」按钮 |
 | 重新起雾 Re-fog | `R`（保留油痕）/ `C`（全部清除） | — |
 | 重力 Gravity | — | 倾斜手机（iOS 需授权，需 HTTPS） |
+| 换景 Your view | 右上角「换景」，或把图片拖进窗口 | 「换景」选一张照片 |
 
-URL 参数：`?debug`（帧率、调试视图，按 0–9 切换）、`?mobile`（在桌面模拟手机画质）、`?half`（强制半精度纹理）。
+窗外可以换成你自己的照片：照片只在你的浏览器里处理和保存（IndexedDB），不会上传到任何地方；页面会像离线烘焙原图那样，自动找出路灯、亮着的窗户、天空和远近，让灯光透过雾晕开、近处随视角移动得多一些。按「原景」回到楚格广场。
+
+URL 参数：`?square`（忽略已换的照片，显示原景）、`?debug`（帧率、调试视图，按 0–9 切换）、`?mobile`（在桌面模拟手机画质）、`?half`（强制半精度纹理）。
 
 ## 本地运行 / Run locally
 
@@ -36,6 +39,7 @@ python3 -m http.server 8000
 - **`src/drops.js`** — CPU 上的水滴物理：接触角滞后（够重才滑）、走走停停、沿途收集雾气、身后留下小水珠、相互合并。
 - **`src/snow.js`** — 远景雪、贴近玻璃的雪（越远越被雾模糊）、落在玻璃上的冰晶。
 - **`bake/`** — 离线脚本（不会发到浏览器）：用 Gravner–Griffeath (2008) 雪晶生长模型烘焙冰晶图集；从原始照片生成不同尺寸、深度图、天空遮罩和灯光遮罩。详见 [`bake/README.md`](bake/README.md)。
+- **`src/photo.js`** — 换景：在浏览器里分析访客自己的照片（灯光、景深、天空遮罩、路灯位置），规则与 `bake/photo.py` 相同但更通用。
 - **`src/renderer.js`** — 渲染流程和参数，运行时可在控制台改 `__fog.renderer.params`。
 
 ## 壁炉 / Fireplace

@@ -47,14 +47,23 @@
     position: fixed; right: max(12px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); z-index: 4;
     display: flex; gap: 8px;
   }
-  #links a {
+  #links a, #links button {
     font: 12px/1 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; letter-spacing: .08em;
     color: rgba(255, 238, 222, .55); text-decoration: none; padding: 7px 11px; border-radius: 999px;
     border: 1px solid rgba(255, 238, 222, .18); background: rgba(20, 16, 14, .18);
     -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
-    transition: color .2s, background .2s, border-color .2s;
+    transition: color .2s, background .2s, border-color .2s; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
   }
-  #links a:hover { color: rgba(255, 238, 222, .92); background: rgba(20, 16, 14, .35); border-color: rgba(255, 238, 222, .35); }
+  #links button:disabled { opacity: .4; cursor: progress; }
+  #drop {
+    position: fixed; inset: 14px; z-index: 6; display: none; pointer-events: none; border-radius: 18px;
+    border: 1.5px dashed rgba(255, 238, 222, .45); background: rgba(20, 16, 14, .25);
+    align-items: center; justify-content: center;
+    font: 15px/1.5 -apple-system, "PingFang SC", sans-serif; letter-spacing: .14em; color: rgba(255, 238, 222, .8);
+  }
+  #drop.on { display: flex; }
+  #links a:hover, #links button:hover { color: rgba(255, 238, 222, .92); background: rgba(20, 16, 14, .35); border-color: rgba(255, 238, 222, .35); }
   #gl-error {
     position: fixed; inset: 0; margin: 0; padding: 24px; z-index: 10; display: none; overflow: auto;
     background: #140d0c; color: #f4d8d0; white-space: pre-wrap;
@@ -90,17 +99,21 @@
 <button id="breath" type="button">呵气</button>
 <a id="credit" href="https://commons.wikimedia.org/wiki/File:CH.ZG.Zug_Landsgemeindeplatz_Restaurant_Platzm%C3%BChle_16x9%2BR_8192x4608.jpg" target="_blank" rel="noopener">Photo: Roy Egloff, CC BY-SA 4.0</a>
 <nav id="links">
+  <button id="photo" type="button" title="Your own view outside the window / 换成你自己的照片（只在本机，不会上传）">换景</button>
+  <button id="photo-reset" type="button" title="Back to the snowy square / 回到原来的雪景" hidden>原景</button>
   <a href="fire/" title="Fireplace / 壁炉">壁炉</a>
   <a href="https://github.com/Ralphbupt/fog-window/issues/new" target="_blank" rel="noopener" title="Feedback / 反馈">反馈</a>
   <a href="https://github.com/Ralphbupt/fog-window" target="_blank" rel="noopener" title="Source on GitHub / 源码，欢迎贡献">源码</a>
 </nav>
+<input id="photo-file" type="file" accept="image/*" hidden>
+<div id="drop">松开，换成这张照片</div>
 <pre id="gl-error"></pre>
 <div id="debug"></div>
 <script>
   // python -m http.server sends no Cache-Control, so the browser may run stale modules after an
   // edit. Revalidate every module first (cheap 304s), then start.
   (function () {
-    var files = ['main', 'gl', 'renderer', 'shaders', 'scene', 'drops', 'input', 'snow'];
+    var files = ['main', 'gl', 'renderer', 'shaders', 'scene', 'drops', 'input', 'snow', 'photo', '../fire/src/logs'];
     var go = function () { var s = document.createElement('script'); s.type = 'module'; s.src = 'src/main.js'; document.body.appendChild(s); };
     if (!window.fetch || location.protocol === 'file:') { go(); return; }
     Promise.all(files.map(function (f) { return fetch('src/' + f + '.js', { cache: 'no-cache' }).catch(function () {}); })).then(go, go);

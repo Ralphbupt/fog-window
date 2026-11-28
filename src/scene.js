@@ -4,7 +4,6 @@
 // Scene uv: 0..1 across the screen, y down.
 
 const SODIUM = [1.0, 0.62, 0.32];
-const PHOTO_ASPECT = 16 / 9;
 
 export class Scene {
   constructor() {
@@ -16,11 +15,15 @@ export class Scene {
     this.coneData = new Float32Array(8 * 4);
     this.domDir = [0, 1];
     this.aspect = 0;
+    this.photoAspect = 16 / 9;
+    this.focus = null;               // a visitor's own photo: frame around this point (photo uv)
   }
 
   setPhotoMeta(meta) {
     // the street lamps: compact clipped highlights above the ground line
-    this.photoLamps = (meta.lamps || []).filter((l) => l.y < 0.5).slice(0, 8);
+    this.photoLamps = (meta.lamps || []).filter((l) => l.y < (meta.custom ? 0.6 : 0.5)).slice(0, 8);
+    this.photoAspect = meta.width && meta.height ? meta.width / meta.height : 16 / 9;
+    this.focus = meta.focus || null;
     this.aspect = 0;
   }
 
@@ -28,13 +31,14 @@ export class Scene {
     if (Math.abs(aspect - this.aspect) < 1e-4) return;
     this.aspect = aspect;
     let x0 = 0, y0 = 0, w = 1, h = 1;
-    if (aspect > PHOTO_ASPECT) {          // wider screen: crop height, trimming the foreground first
-      h = PHOTO_ASPECT / aspect;
-      y0 = Math.min(Math.max(0.4 - h * 0.5, 0), 1 - h);
+    const PA = this.photoAspect, F = this.focus;
+    if (aspect > PA) {                    // wider screen: crop height, trimming the foreground first
+      h = PA / aspect;
+      y0 = Math.min(Math.max((F ? F[1] : 0.4) - h * 0.5, 0), 1 - h);
     } else {                              // narrower screen: crop width around the houses
-      w = aspect / PHOTO_ASPECT;
+      w = aspect / PA;
       // portrait: keep the orange restaurant and the centre lamp in frame
-      const cx = aspect < 1 ? 0.6 : 0.47;
+      const cx = F ? F[0] : aspect < 1 ? 0.6 : 0.47;
       x0 = Math.min(Math.max(cx - w * 0.5, 0), 1 - w);
     }
     this.map = [x0, y0, w, h];

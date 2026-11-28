@@ -5,6 +5,7 @@ import { Drops, Field } from './drops.js';
 import { Input } from './input.js';
 import { Crystals, AirSnow } from './snow.js';
 import { Logs } from '../fire/src/logs.js';
+import * as MyPhoto from './photo.js';
 
 const DEBUG = new URLSearchParams(location.search).has('debug');
 const MOBILE = new URLSearchParams(location.search).has('mobile') ||   // ?mobile forces the phone configuration
@@ -359,27 +360,115 @@ async function loadImage(url) {
   if (!r.ok) throw new Error(url + ' ' + r.status);
   return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 }
+let photoGen = 0;      // a newer choice of photo wins over one still loading
 async function loadPhoto() {
+  const gen = ++photoGen;
   const t0 = performance.now();
   const log = (m) => DEBUG && console.log(`[photo] ${m} at ${(performance.now() - t0).toFixed(0)} ms`);
   try {
     const metaP = fetch('assets/photo/photo.json').then((r) => r.json());
     const auxP = loadImage('assets/photo/aux_960.png');
-    photoImgs.photo = await loadImage('assets/photo/outside_640.jpg');
-    renderer?.uploadPhoto(photoImgs.photo, 'photo');
-    log('preview');
-    scene.setPhotoMeta(await metaP);
-    photoImgs.aux = await auxP;
-    renderer?.uploadPhoto(photoImgs.aux, 'aux');
-    log('aux');
+    const prev = await loadImage('assets/photo/outside_640.jpg');
+    const meta = await metaP, aux = await auxP;
+    if (gen !== photoGen) return;
+    photoImgs.photo = prev;
+    photoImgs.aux = aux;
+    scene.setPhotoMeta(meta);
+    renderer?.uploadPhoto(prev, 'photo');
+    renderer?.uploadPhoto(aux, 'aux');
+    log('preview + aux');
     // big screens get the 2560 px photo; phones and small windows the 1600 px one
-    const px = Math.max(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2);
-    photoImgs.photo = await loadImage(px > 1700 && !MOBILE ? 'assets/photo/outside_2560.webp' : 'assets/photo/outside_1600.webp');
-    renderer?.uploadPhoto(photoImgs.photo, 'photo');
+    const full = await loadImage(photoLong() > 1700 ? 'assets/photo/outside_2560.webp' : 'assets/photo/outside_1600.webp');
+    if (gen !== photoGen) return;
+    photoImgs.photo = full;
+    renderer?.uploadPhoto(full, 'photo');
     log('full photo');
   } catch (e) {
     console.warn('photo not loaded', e);
   }
+}
+
+function photoLong() {
+  const px = Math.max(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2);
+  return px > 1700 && !MOBILE ? 2560 : 1600;
+}
+
+// ---- your own view: pick or drop a photo; it stays in this browser (src/photo.js)
+const photoBtn = document.getElementById('photo');
+const photoReset = document.getElementById('photo-reset');
+const photoFile = document.getElementById('photo-file');
+const credit = document.getElementById('credit');
+function say(text, ms = 4000) {
+  hint.textContent = text;
+  hint.classList.remove('gone');
+  clearTimeout(say.t);
+  say.t = setTimeout(() => hint.classList.add('gone'), ms);
+}
+function customUI(on) {
+  photoReset.hidden = !on;
+  credit.style.display = on ? 'none' : '';
+}
+async function useOwnPhoto(blob, keep) {
+  const gen = ++photoGen;
+  photoBtn.disabled = true;
+  try {
+    const photo = await MyPhoto.decode(blob, photoLong());
+    const { aux, meta } = MyPhoto.analyse(photo);
+    if (gen !== photoGen) return;
+    photoImgs.photo = photo;
+    photoImgs.aux = aux;
+    scene.setPhotoMeta(meta);
+    renderer?.uploadPhoto(photo, 'photo');
+    renderer?.uploadPhoto(aux, 'aux');
+    customUI(true);
+    if (keep) {
+      // keep a resized copy, not the original file
+      const small = await new Promise((r) => photo.toBlob(r, 'image/jpeg', 0.9));
+      if (small) MyPhoto.saved.set(small);
+      say('窗外换成了你的照片 · 照片只留在这台设备的浏览器里，不会上传');
+    }
+    if (DEBUG) console.log('[photo] own photo', photo.width, photo.height, meta.lamps.length, 'lamps');
+  } catch (e) {
+    console.warn('own photo failed', e);
+    if (keep) say('这张图片打不开，换一张试试');
+    else { MyPhoto.saved.clear(); loadPhoto(); }      // the kept photo is unreadable: back to the square
+  } finally {
+    photoBtn.disabled = false;
+  }
+}
+photoBtn.addEventListener('click', () => photoFile.click());
+photoFile.addEventListener('change', () => {
+  const f = photoFile.files && photoFile.files[0];
+  if (f) useOwnPhoto(f, true);
+  photoFile.value = '';
+});
+photoReset.addEventListener('click', () => {
+  MyPhoto.saved.clear();
+  customUI(false);
+  loadPhoto();
+});
+{
+  const zone = document.getElementById('drop');
+  let depth = 0;
+  const isFile = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+  window.addEventListener('dragenter', (e) => { if (!isFile(e)) return; e.preventDefault(); depth++; zone.classList.add('on'); });
+  window.addEventListener('dragover', (e) => { if (isFile(e)) e.preventDefault(); });
+  window.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; zone.classList.remove('on'); } });
+  window.addEventListener('drop', (e) => {
+    if (!isFile(e)) return;
+    e.preventDefault();
+    depth = 0;
+    zone.classList.remove('on');
+    const f = Array.from(e.dataTransfer.files).find((x) => /^image\//.test(x.type));
+    if (f) useOwnPhoto(f, true);
+  });
+}
+// a photo chosen on an earlier visit, else the snowy square
+async function startPhoto() {
+  if (new URLSearchParams(location.search).has('square')) { loadPhoto(); return; }
+  const blob = await MyPhoto.saved.get();
+  if (blob) useOwnPhoto(blob, false);
+  else loadPhoto();
 }
 
 // Snow crystals are baked offline (bake/, Gravner-Griffeath model) into one atlas image.
@@ -435,7 +524,7 @@ try {
   window.addEventListener('storage', (e) => { if (e.key === FIRE_KEY) loadHearth(); });
   loadHearth();
   startGL();
-  loadPhoto();
+  startPhoto();
   loadCrystals();
 } catch (e) {
   report(e);
