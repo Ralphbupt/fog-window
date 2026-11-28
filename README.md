@@ -26,6 +26,8 @@ python3 -m http.server 8000
 # open http://localhost:8000/
 ```
 
+部署（维护者）：`./deploy.sh` 会运行 `build.sh` 生成 `dist/`，再上传到 Cloudflare Pages。
+
 ## 怎么做的 / How it works
 
 - **`src/shaders.js`** — 全部 GLSL。雾是 GPU 上的状态图（雾密度、微水珠大小/年龄、水膜、手指油痕），每帧按凝结、蒸发、水膜流动演化；合成时雾当作漫射体，对窗外画面做多级模糊 + 乳白散射，路灯透过雾形成柔和光晕。
