@@ -134,13 +134,13 @@ export class Logs {
       const lit = l.ignite * l.ignite;
       // volatile fuel feeds the flames; char burns as glowing coal afterwards
       const rate = lit * (0.55 + 0.45 * clamp01(fire / 2) + 0.8 * blow);
-      l.vol = Math.max(0, l.vol - dt * sp * rate / 230);
-      l.char = Math.min(1, l.char + dt * sp * rate / 110);
+      l.vol = Math.max(0, l.vol - dt * sp * rate / 700);
+      l.char = Math.min(1, l.char + dt * sp * rate / 330);
       const target = lit * Math.min(1, l.vol * 3.2) * (0.5 + 0.5 * clamp01((fire + bedMean) / 1.6)) * (1 + 0.08 * blow);
       l.flame += (target - l.flame) * Math.min(1, dt * 0.9);
       const glowT = clamp01(l.char * (0.45 + 0.55 * (1 - l.vol)) * (0.5 + 0.5 * ambient) + 0.6 * blow * l.char);
       l.glow += (glowT - l.glow) * Math.min(1, dt * (glowT > l.glow ? 1.5 : 0.25));
-      l.mass = Math.max(0, l.mass - dt * sp * (0.6 * lit * (1 - l.vol * 0.6) + 0.5 * l.glow) / 300);
+      l.mass = Math.max(0, l.mass - dt * sp * (0.6 * lit * (1 - l.vol * 0.6) + 0.5 * l.glow) / 900);
       if (l.flame > 0.25 && Math.random() < dt * 0.22 * l.flame * (0.3 + l.vol)) {
         const p = this.pose(l), t = Math.random();
         this.events.push({ type: 'pop', pos: lerp3(p.a, p.b, t), power: 0.3 + Math.random() * 0.7 });
