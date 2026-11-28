@@ -1,5 +1,7 @@
 bake/.venv/
 bake/out/
+bake/fire/tex/
+bake/fire/models/
 __pycache__/
 dist/
 .DS_Store

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>客厅的壁炉 · Fireplace</title>
+<meta name="description" content="一个可以添柴、拨火、吹气的壁炉。火焰是浏览器里实时算出来的流体，没有视频。A fireplace you can feed, poke and blow on — the flames are a fluid simulated live in WebGL2.">
+<meta property="og:title" content="壁炉 · Fireplace">
+<meta property="og:description" content="一个可以添柴、拨火、吹气的壁炉。实时 WebGL2 流体模拟。">
+<link rel="canonical" href="https://fog.liko.page/fire/">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
+  canvas {
+    position: fixed; inset: 0; width: 100vw; height: 100vh; display: block;
+    touch-action: none; cursor: crosshair;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  #hint {
+    position: fixed; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom));
+    text-align: center; pointer-events: none;
+    font: 13px/1.4 -apple-system, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    letter-spacing: .14em; color: rgba(255, 232, 210, .5);
+    text-shadow: 0 0 8px rgba(0, 0, 0, .9);
+    transition: opacity 2.5s ease 1s;
+  }
+  #hint.gone { opacity: 0; }
+  #links {
+    position: fixed; right: max(12px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); z-index: 4;
+    display: flex; gap: 8px;
+  }
+  #links a, #links button {
+    font: 12px/1 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; letter-spacing: .08em;
+    color: rgba(255, 232, 210, .55); text-decoration: none; padding: 7px 11px; border-radius: 999px;
+    border: 1px solid rgba(255, 232, 210, .18); background: rgba(20, 14, 10, .25);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    transition: color .2s, background .2s, border-color .2s, opacity .3s; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #links a:hover, #links button:hover { color: rgba(255, 232, 210, .92); background: rgba(20, 14, 10, .4); border-color: rgba(255, 232, 210, .35); }
+  #links button.on { color: rgba(255, 214, 170, .95); border-color: rgba(255, 190, 130, .5); }
+  #links button:disabled { opacity: .35; cursor: default; }
+  #gl-error {
+    position: fixed; inset: 0; margin: 0; padding: 24px; z-index: 10; display: none; overflow: auto;
+    background: #140d0c; color: #f4d8d0; white-space: pre-wrap;
+    font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  }
+  #debug {
+    position: fixed; left: 8px; top: 8px; z-index: 5; display: none; pointer-events: none; white-space: pre;
+    font: 11px/1.35 ui-monospace, Menlo, monospace; color: #b8f5b0; background: rgba(0, 0, 0, .6);
+    padding: 6px 8px; border-radius: 4px;
+  }
+</style>
+<script>
+  window.addEventListener('error', function (e) {
+    var el = document.getElementById('gl-error');
+    if (!el) return;
+    el.style.display = 'block';
+    el.textContent += (el.textContent ? '\n\n' : '') + 'Script error: ' + (e.message || e.type) +
+      (e.filename ? '\n  at ' + e.filename + ':' + e.lineno + ':' + e.colno : '') +
+      (location.protocol === 'file:' ? '\n\nServe the folder over http, e.g.  python3 -m http.server  then open http://localhost:8000/fire/' : '');
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    var el = document.getElementById('gl-error');
+    if (!el) return;
+    el.style.display = 'block';
+    el.textContent += '\n\nUnhandled rejection: ' + (e.reason && e.reason.stack || e.reason);
+  });
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hint">从柴篮里拖木柴到火上 · 拖动拨火 · 按住吹气 · 滚轮或双指缩放</div>
+<nav id="links">
+  <button id="add" type="button" title="Add a log (L)">添柴</button>
+  <button id="sound" type="button" title="Sound (M)">声音</button>
+  <button id="view" type="button" title="Near / far">远近</button>
+  <a href="../" title="Fog Window / 雾窗">雾窗</a>
+  <a href="https://github.com/Ralphbupt/fog-window" target="_blank" rel="noopener" title="Source on GitHub / 源码">源码</a>
+</nav>
+<pre id="gl-error"></pre>
+<div id="debug"></div>
+<script>
+  // python -m http.server sends no Cache-Control: revalidate every module first, then start.
+  (function () {
+    var files = ['src/main', 'src/shaders', 'src/sim', 'src/logs', 'src/sparks', 'src/mesh', 'src/audio', '../src/gl'];
+    var go = function () { var s = document.createElement('script'); s.type = 'module'; s.src = 'src/main.js'; document.body.appendChild(s); };
+    if (!window.fetch || location.protocol === 'file:') { go(); return; }
+    Promise.all(files.map(function (f) { return fetch(f + '.js', { cache: 'no-cache' }).catch(function () {}); })).then(go, go);
+  })();
+</script>
+</body>
+</html>

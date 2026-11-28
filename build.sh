@@ -10,5 +10,8 @@ cp -R src dist/
 cp assets/crystals/atlas.png assets/crystals/manifest.json dist/assets/crystals/
 cp assets/photo/outside_2560.webp assets/photo/outside_1600.webp assets/photo/outside_640.jpg \
    assets/photo/aux_960.png assets/photo/photo.json assets/photo/LICENSE.txt dist/assets/photo/
+# the fireplace (fire/): page, modules and baked hearth textures
+mkdir -p dist/fire
+cp -R fire/index.html fire/src fire/assets dist/fire/
 cp LICENSE dist/
 echo "dist/ ready: $(du -sh dist | cut -f1)"

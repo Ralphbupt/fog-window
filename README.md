@@ -36,6 +36,21 @@ python3 -m http.server 8000
 - **`bake/`** — 离线脚本（不会发到浏览器）：用 Gravner–Griffeath (2008) 雪晶生长模型烘焙冰晶图集；从原始照片生成不同尺寸、深度图、天空遮罩和灯光遮罩。详见 [`bake/README.md`](bake/README.md)。
 - **`src/renderer.js`** — 渲染流程和参数，运行时可在控制台改 `__fog.renderer.params`。
 
+## 壁炉 / Fireplace
+
+**<https://fog.liko.page/fire/>** · 源码在 [`fire/`](fire/)
+
+客厅里的壁炉。滚轮或双指缩放，可以凑近看火，也可以退后看整个客厅（挂画就是雾窗外的那个广场）。添柴：拉远后从左下角的柴篮里拖一根出来，或点右上角 / 按 `L`，木柴会跟着鼠标（手指），移到火上点一下（松手）放下，`Esc` 取消；拖动拨火、按住（或按住空格）吹气；不管它的话，木柴会慢慢烧成炭，火变小，最后只剩余烬。`M` 或右上角开声音。URL 参数：`?speed=8`（烧得快 8 倍）、`?debug`、`?mobile`。
+
+A fireplace in the same room. Add logs, poke the fire by dragging, hold to blow on it; left alone it burns down to embers. The flames are a fluid simulated live; nothing is video.
+
+- **火焰** `fire/src/sim.js`, `fire/src/shaders.js` — 炉膛里前后排着几片竖直的二维燃烧流体（速度、热量、燃料），每片各自求解：半拉格朗日平流、浮力、涡度约束、由粗到细的压力投影。燃料只在和空气混合的地方燃烧（扩散火焰），所以火舌中间暗、边缘亮。压力方程带一个屏蔽项，模拟空气从正面流进每一片（否则二维盒子里会长出一个大环流把火吹歪）。
+- **客厅和炉膛** `bake/fire/scene.py` — 用 Blender Cycles 离线渲染（材质和家具来自 Poly Haven 的 CC0 扫描资产）。同一个机位渲染远近两套嵌套的画面，缩放时无缝切换。火不在烘焙里：炉膛按 9 个光源位置各渲染一遍，页面按模拟出的火焰在各处的亮度实时加权混合，所以砖墙和地面上的光影是跟着真实火焰闪动的。
+- **木柴** `fire/src/mesh.js`, `fire/src/logs.js` — 每根木柴现场生成（劈开的截面、扫描树皮的起伏），着火、炭化、龟裂发红、烧塌落进炭床都由状态驱动。
+- **声音** `fire/src/audio.js` — 一段真实的柴火录音循环播放，音量和明亮度跟着火势走；和火星同步的爆裂声、落柴声、吹气声是合成的。
+
+重新烘焙炉膛：`python3 bake/fire/fetch.py`（下载贴图和家具模型）→ `blender -b -P bake/fire/scene.py -- all` → `python3 bake/fire/pack.py`。
+
 ## 贡献 / Contributing
 
 欢迎各种贡献：效果改进、性能、手机/浏览器兼容性问题、新的窗外场景。
@@ -50,3 +65,5 @@ Issues and PRs welcome — bug reports with browser/device info, realism and per
 
 - 代码 / Code: [MIT](LICENSE)
 - 窗外照片 / Background photo: Roy Egloff, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)，来源 [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:CH.ZG.Zug_Landsgemeindeplatz_Restaurant_Platzm%C3%BChle_16x9%2BR_8192x4608.jpg)。`assets/photo/` 下由它缩放、派生的图片（包括深度图和遮罩）同样以 CC BY-SA 4.0 发布，见 [`assets/photo/LICENSE.txt`](assets/photo/LICENSE.txt)。
+- 壁炉贴图 / Fireplace textures: [Poly Haven](https://polyhaven.com)（CC0）：贴图 Medieval Red Brick、Slate Floor、Burned Ground 01、Pine Bark、Rusty Metal 04、Herringbone Parquet、Beige Wall 001；模型 ArmChair 01、Ottoman 01、Side Table 01、Ceramic Vase 01、Potted Plant 02、Mantel Clock 01、Hanging Picture Frame 01、Wicker Basket 01。
+- 壁炉声音 / Fire sound: “Campfire sound ambience” by Glaneur de sons, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)，来源 [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Campfire_sound_ambience.ogg)（原始出处 Freesound），剪成无缝循环并转码。

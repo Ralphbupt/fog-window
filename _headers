@@ -12,3 +12,9 @@
   Cache-Control: public, max-age=0, must-revalidate
 /assets/*
   Cache-Control: public, max-age=86400
+/fire/
+  Cache-Control: public, max-age=0, must-revalidate
+/fire/src/*
+  Cache-Control: public, max-age=0, must-revalidate
+/fire/assets/*
+  Cache-Control: public, max-age=86400
