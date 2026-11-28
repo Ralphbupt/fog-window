@@ -481,6 +481,7 @@ async function start() {
     if (e.key === 'Escape') cancelHeld();
     if ((e.key === 'k' || e.key === 'K') && logs.cold()) { logs.kindle(); updateButtons(); }
     if (e.key === 'm' || e.key === 'M') document.getElementById('sound').click();
+    if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey) toggleFullscreen();
     if (DEBUG && e.key >= '0' && e.key <= '9') debugView = +e.key;
   });
   canvas.addEventListener('wheel', (e) => {
@@ -489,6 +490,7 @@ async function start() {
     hint.classList.add('gone');
   }, { passive: false });
   document.getElementById('view').addEventListener('click', () => { zoomTarget = zoomTarget > 0.3 ? 0 : 1; });
+  setupFullscreen();
   window.addEventListener('keyup', (e) => { if (e.code === 'Space') spaceBlow = false; });
   document.getElementById('add').addEventListener('click', () => addLog());
   document.getElementById('light').addEventListener('click', () => { logs.kindle(); updateButtons(); });
@@ -511,3 +513,38 @@ start().catch((e) => {
   console.error(e);
   showError(e instanceof GLError ? e.message : 'Failed to start', e.detail || e.stack || String(e));
 });
+
+// Fullscreen: the page becomes the fireplace. In fullscreen the buttons and cursor fade out after a
+// few quiet seconds and come back on any movement. iPhone Safari has no element fullscreen; the
+// button stays hidden there (adding the page to the home screen gives the same effect).
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+function toggleFullscreen() {
+  const d = document.documentElement;
+  if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else {
+    const req = d.requestFullscreen || d.webkitRequestFullscreen;
+    if (req) Promise.resolve(req.call(d, { navigationUI: 'hide' })).catch(() => {});
+  }
+}
+function setupFullscreen() {
+  const btn = document.getElementById('full');
+  const d = document.documentElement;
+  if (!(d.requestFullscreen || d.webkitRequestFullscreen)) return;
+  btn.hidden = false;
+  btn.addEventListener('click', toggleFullscreen);
+  let timer = 0;
+  const wake = () => {
+    document.body.classList.remove('idle');
+    clearTimeout(timer);
+    if (fsEl()) timer = setTimeout(() => document.body.classList.add('idle'), 2500);
+  };
+  const changed = () => {
+    const on = !!fsEl();
+    btn.textContent = on ? '退出全屏' : '全屏';
+    btn.classList.toggle('on', on);
+    wake();
+  };
+  document.addEventListener('fullscreenchange', changed);
+  document.addEventListener('webkitfullscreenchange', changed);
+  for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) window.addEventListener(ev, wake, { passive: true });
+}
