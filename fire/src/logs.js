@@ -236,7 +236,9 @@ export class Logs {
       const l = this.list[i], p = this.pose(l);
       this.logA.set([p.a[0], p.a[1], p.a[2], p.r], i * 4);
       this.logB.set([p.b[0], p.b[1], p.b[2], l.held || (l.move < 1 && l.drop) ? 0 : l.flame], i * 4);
-      this.logC.set([l.seed, l.glow, l.char, l.mass], i * 4);
+      // wood that is catching but not yet burning cleanly smokes
+      const smoulder = l.held || (l.move < 1 && l.drop) ? 0 : Math.min(1, 4 * l.ignite * (1 - l.ignite) + 0.6 * (1 - l.ignite) * Math.min(1, this.totalFlame()));
+      this.logC.set([l.seed, l.glow, l.char, smoulder], i * 4);
     }
   }
 

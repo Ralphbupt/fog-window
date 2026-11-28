@@ -44,7 +44,7 @@ export const LOGS = `
 #define MAXLOG 8
 uniform vec4 uLogA[MAXLOG];   // end a (world), radius
 uniform vec4 uLogB[MAXLOG];   // end b (world), flaming 0..1.5
-uniform vec4 uLogC[MAXLOG];   // seed, glow (ember heat), char, _
+uniform vec4 uLogC[MAXLOG];   // seed, glow (ember heat), char, smoulder
 uniform int uLogN;
 float sdLog(vec3 p, int i, out float h, out vec3 n) {
   vec3 a = uLogA[i].xyz, ba = uLogB[i].xyz - a, pa = p - a;
@@ -134,6 +134,10 @@ void main() {
     float a = shell * gate * up * min(heat, 1.0) * (1.0 + 0.5 * max(heat - 1.0, 0.0));
     src = max(src, a);
     jet += n.xz * a;
+    // smouldering wood gives off smoke that is warm enough to rise but not to glow
+    float sm = uLogC[i].w * shell * up * (0.4 + 0.6 * patchy);
+    S += uDt * 5.0 * sm;
+    T = max(T, 0.17 * sm);
   }
   // small flames over the ember bed, under and between the logs
   {
@@ -311,7 +315,7 @@ vec4 flame(vec4 s, float fil) {
   // the fuel-rich base burns blue before the soot lights up
   c += vec3(0.05, 0.12, 0.42) * smoothstep(0.55, 1.0, Y) * smoothstep(0.7, 0.2, T) * uFlameGain * 0.05;
   // smoke: what is left once the gas has cooled; it dims what is behind and catches a little firelight
-  float smoke = clamp(s.a * 0.36 * (0.3 + 0.7 * fil), 0.0, 0.4) * smoothstep(0.55, 0.12, T);
+  float smoke = clamp(s.a * 0.36 * (0.3 + 0.7 * fil), 0.0, 0.55) * smoothstep(0.55, 0.12, T);
   c += vec3(0.17, 0.11, 0.065) * smoke * uSmokeLit;
   return vec4(c, clamp(body * 0.22 + smoke, 0.0, 0.65));
 }
@@ -402,8 +406,11 @@ vec4 layer(sampler2D st, vec3 dir, float y, float D, inout vec3 col) {
   vec3 q = vec3(uv.x * 75.0, uv.y * 30.0 - uTime * 42.0, y * 40.0);
   vec2 wv = uv + (vec2(vnoise3(q), vnoise3(q + 19.0)) - 0.5) * 0.007;
   vec4 s = mix(bicubic(st, wv, uStTexel), textureLod(st, wv, 0.0), 0.4);
-  float fil = vnoise3(vec3(uv.x * 170.0 + s.b * 9.0 + vnoise3(q * 0.35) * 5.0, uv.y * 30.0 - uTime * 46.0, y * 50.0));
-  fil = 1.0 - abs(2.0 * fil - 1.0);
+  // two sizes of strand, each bent by slower noise so they do not read as ruled lines
+  float bend = vnoise3(q * 0.3) * 9.0 + s.b * 7.0;
+  float f1 = vnoise3(vec3(uv.x * 115.0 + bend, uv.y * 24.0 - uTime * 40.0, y * 50.0));
+  float f2 = vnoise3(vec3(uv.x * 250.0 - bend * 1.7, uv.y * 55.0 - uTime * 75.0, y * 31.0));
+  float fil = 0.62 * (1.0 - abs(2.0 * f1 - 1.0)) + 0.38 * (1.0 - abs(2.0 * f2 - 1.0));
   vec4 f = flame(s, fil);
   float vis = smoothstep(-0.012, 0.012, D - t);
   col = col * (1.0 - f.a * vis) + f.rgb * vis;

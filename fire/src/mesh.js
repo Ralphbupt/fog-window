@@ -143,7 +143,7 @@ out vec3 vLocal;
 out float vDepth;
 void main() {
   // burnt wood loses its edges: eat into the surface unevenly
-  vec3 l = aPos - aNor * uErode * (0.2 + 1.6 * vnoise3(aPos * 34.0) * vnoise3(aPos * 90.0 + 3.0));
+  vec3 l = aPos - aNor * uErode * (0.2 + 1.6 * vnoise3(aPos * 34.0) * vnoise3(aPos * 90.0 + 3.0) + 2.2 * smoothstep(0.35, 0.8, vnoise3(aPos * 13.0 + 7.0)));
   l *= vec3(uScale.x, uScale.y, uScale.y);
   vec3 w = uA + uFrame * l;
   vP = w;
@@ -266,7 +266,9 @@ void main() {
   float across = min(fc.x, 1.0 - fc.x) * 1.8;
   // some blocks are twice as long: skip a cross crack now and then
   if (hash2(ivec2(int(floor(cu.x + 0.5)), int(row)), 9u) < 0.35) across = 1.0;
-  vec2 vo = vec2(min(min(fc.y, 1.0 - fc.y), across), hash2(cell, 3u));
+  // deep cracks run across the grain; the ones along it are fine hairlines, so it reads as
+  // alligator char rather than brickwork
+  vec2 vo = vec2(min(min(fc.y, 1.0 - fc.y) * 2.6, across), hash2(cell, 3u));
   float cw = 0.04 + 0.12 * vnoise3(vP * 30.0 + 5.0);
   // not every joint has opened up
   float crackLine = smoothstep(cw, 0.0, vo.x) * smoothstep(0.30, 0.55, vnoise3(vP * 26.0 + 11.0));
@@ -290,6 +292,14 @@ void main() {
     for (int j = 0; j < MAXLOG; j++) { if (j >= uLogN) break; if (j != uSelf) sh *= shade(vP + N * 0.004, uLightPos[i], j); }
     vec3 lc = i < 3 ? vec3(1.0, 0.36, 0.10) : vec3(1.0, 0.56, 0.22);
     E += lc * (w * 0.242 * ndl * sh / (d2 + 0.03));
+  }
+  // what the fire lights in front of it (hearth slab, floor, the room) shines back on the faces
+  // turned towards the room, so they are not just silhouettes
+  {
+    float total = uEmberW.x + uEmberW.y + uEmberW.z;
+    for (int i = 0; i < 6; i++) total += texelFetch(uLight, ivec2(i % 3, i / 3), 0).r * uFlameLight;
+    vec3 Lf = normalize(vec3(-vP.x * 0.5, -0.9, -0.35));
+    E += vec3(1.0, 0.50, 0.20) * total * 0.085 * (0.25 + 0.75 * max(dot(N, Lf), 0.0));
   }
   vec3 col = albedo * (E + vec3(0.62, 0.74, 1.0) * 0.05 * uRoom * (0.55 + 0.45 * max(-N.y, 0.0) + 0.25 * N.z));
 
