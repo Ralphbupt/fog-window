@@ -1,12 +1,14 @@
-# Packs the Blender bake (bake/out/fire/*.npy) into the textures the page loads (fire/assets/).
-#   python3 bake/fire/pack.py
-import json, os
+# Packs the Blender bake (bake/out/fire/<style>/*.npy) into the textures the page loads
+# (fire/assets/styles/<style>/).
+#   python3 bake/fire/pack.py [style]          (default: classic)
+import json, os, sys
 import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, '..', 'out', 'fire')
-DST = os.path.join(HERE, '..', '..', 'fire', 'assets')
+STYLE = sys.argv[1] if len(sys.argv) > 1 else 'classic'
+SRC = os.path.join(HERE, '..', 'out', 'fire', STYLE)
+DST = os.path.join(HERE, '..', '..', 'fire', 'assets', 'styles', STYLE)
 os.makedirs(DST, exist_ok=True)
 cam = json.load(open(os.path.join(SRC, 'camera.json')))
 LUM = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
@@ -31,8 +33,7 @@ def enc(a, scale):
 meta = dict(cam)
 names = [l['name'] for l in cam['lights']]
 for old in os.listdir(DST):
-    if old.split('_')[0] in ('base', 'room', 'share'):
-        os.remove(os.path.join(DST, old))
+    os.remove(os.path.join(DST, old))
 
 # Two nested frames from one viewpoint: 'c' the close-up of the fire, 'w' the room around it.
 # For each: the scene lit by every fire light at once, by the room alone, and each light's share.

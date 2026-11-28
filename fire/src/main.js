@@ -27,7 +27,7 @@ let gl, P, sim, hearth, logs, sparks, mesh = null, audio = null;
 let T = null, W = 0, H = 0, cssW = 0, cssH = 0, view = [0, 0, 1, 1];
 const tex = {};
 let camPos, camRot, tanHalf;
-let frame = 0, time = 0, fade = 0, debugView = 0;
+let frame = 0, time = 0, fade = 0, debugView = 0, switching = false;
 const Z0 = Q.has('zoom') ? Math.min(1, Math.max(0, parseFloat(Q.get('zoom')) || 0)) : 0.62;
 let zoom = Z0, zoomTarget = Z0;     // 0: close on the fire, 1: the whole room
 
@@ -367,7 +367,8 @@ function tick(now) {
   if (mesh) mesh.draw(logs, Object.assign({ uLight: T.light.tex, uEmberW: emberW, uFlameLight: params.flameLight, uTime: time, uBlow: logs.blow, uRoom: params.room }, camU));
   gl.disable(gl.DEPTH_TEST);
 
-  fade = Math.min(1, fade + dt / 1.8);
+  // a change of style dips to dark, swaps the hearth, and comes back up
+  fade = switching ? Math.max(0, fade - dt / 0.3) : Math.min(1, fade + dt / (frame > 200 ? 0.9 : 1.8));
   const p4 = sim.planes.concat([0, 0, 0, 0]).slice(0, 4);
   fullscreen(T.comp, P.compose, Object.assign({
     uBase: tex.base, uRoom: tex.room, uShare: tex.share, uDepth: tex.depth, uCoal: tex.coal,
@@ -422,6 +423,63 @@ function tick(now) {
   }
 }
 
+// ---------------------------------------------------------------- fireplace styles
+// Each style is its own Blender bake (bake/fire/scene.py --style=...) around the same firebox, so
+// the fire, logs and coals carry over unchanged when you switch.
+const STYLES = [['classic', '经典'], ['stone', '石砌'], ['marble', '大理石'], ['modern', '现代']];
+const STYLE_KEY = 'fireplace-style';
+let style = (() => {
+  const want = Q.get('style') || (() => { try { return localStorage.getItem(STYLE_KEY); } catch (_) { return null; } })();
+  return STYLES.some(([k]) => k === want) ? want : 'classic';
+})();
+async function fetchStyle(name) {
+  const dir = `assets/styles/${name}/`;
+  const big = !MOBILE && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 4096;
+  const sz = big ? 3072 : 2048;
+  const [h, ...imgs] = await Promise.all([
+    fetch(dir + 'hearth.json').then((r) => { if (!r.ok) throw new Error(`${dir}hearth.json: ${r.status}`); return r.json(); }),
+    image(`${dir}c_base_${sz}.webp`), image(`${dir}c_room_2048.webp`), image(`${dir}c_share.jpg`),
+    image(`${dir}w_base_${sz}.webp`), image(`${dir}w_room_${sz}.webp`), image(`${dir}w_share.jpg`),
+    image(`${dir}depth_1024.png`), image(`${dir}coals.png`),
+  ]);
+  return { name, h, imgs };
+}
+function applyStyle({ h, imgs }) {
+  const [base, room, share, baseW, roomW, shareW, depth, coal] = imgs;
+  for (const k of ['base', 'room', 'share', 'baseW', 'roomW', 'shareW', 'depth', 'coal']) if (tex[k]) gl.deleteTexture(tex[k]);
+  tex.base = upload(base, { mips: true }); tex.room = upload(room, { mips: true });
+  tex.baseW = upload(baseW, { mips: true }); tex.roomW = upload(roomW, { mips: true }); tex.shareW = upload(shareW, { grey: true });
+  tex.share = upload(share, { grey: true }); tex.depth = upload(depth, { grey: true }); tex.coal = upload(coal);
+  for (const b of imgs) b.close?.();
+  hearth = h;
+}
+function setupStyles() {
+  const btn = document.getElementById('style'), menu = document.getElementById('styles');
+  const label = () => { btn.textContent = '款式 · ' + STYLES.find(([k]) => k === style)[1]; };
+  menu.innerHTML = STYLES.map(([k, n]) => `<button type="button" data-style="${k}">${n}</button>`).join('');
+  const mark = () => menu.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.style === style));
+  label(); mark();
+  btn.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; });
+  document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && e.target !== btn) menu.hidden = true; });
+  menu.addEventListener('click', async (e) => {
+    const k = e.target.dataset && e.target.dataset.style;
+    if (!k || k === style || switching) return;
+    menu.hidden = true;
+    switching = true;
+    const prev = style;
+    style = k; label(); mark();
+    try {
+      const [next] = await Promise.all([fetchStyle(k), new Promise((r) => setTimeout(r, 320))]);
+      if (style === k) applyStyle(next);
+      try { localStorage.setItem(STYLE_KEY, k); } catch (_) { /* private mode */ }
+    } catch (err) {
+      console.warn('style failed', err);
+      style = prev; label(); mark();
+    }
+    switching = false;
+  });
+}
+
 // ---------------------------------------------------------------- start
 async function start() {
   gl = createContext(canvas);
@@ -435,20 +493,14 @@ async function start() {
     spark: prog('spark', S.SPARK_VS, S.SPARK_FS), final: prog('final', FULLSCREEN_VS, S.FINAL_FS),
     down: prog('down', FULLSCREEN_VS, DOWN_FS), up: prog('up', FULLSCREEN_VS, UP_FS),
   };
-  hearth = await (await fetch('assets/hearth.json')).json();
-  setupCamera();
-  const big = !MOBILE && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 4096;
-  const sz = big ? 3072 : 2048;
-  const [base, room, share, baseW, roomW, shareW, depth, coal, bark, barkN, barkD] = await Promise.all([
-    image(`assets/c_base_${sz}.webp`), image('assets/c_room_2048.webp'), image('assets/c_share.jpg'),
-    image(`assets/w_base_${sz}.webp`), image(`assets/w_room_${sz}.webp`), image('assets/w_share.jpg'),
-    image('assets/depth_1024.png'), image('assets/coals.png'),
+  const [first, bark, barkN, barkD] = await Promise.all([
+    fetchStyle(style),
     image('assets/bark_diff.jpg'), image('assets/bark_nor.jpg'), image('assets/bark_disp.jpg'),
   ]);
+  applyStyle(first);
+  setupCamera();
   mesh = new LogMeshes(gl, hearth, upload(bark, { mips: true }), upload(barkN, { mips: true }), barkD);
-  tex.base = upload(base, { mips: true }); tex.room = upload(room, { mips: true });
-  tex.baseW = upload(baseW, { mips: true }); tex.roomW = upload(roomW, { mips: true }); tex.shareW = upload(shareW, { grey: true });
-  tex.share = upload(share, { grey: true }); tex.depth = upload(depth, { grey: true }); tex.coal = upload(coal);
+  setupStyles();
 
   // The fire keeps its state between visits and goes on burning while you are away.
   let saved = null;

@@ -148,6 +148,17 @@ export function analyse(photo) {
     lamps.push({ x: sx / n / W, y: sy / n / H, r: Math.max(w, h) / 2 / H, area: n });
   }
   lamps.sort((a, b) => b.area - a.area);
+  // each lamp gets a cone of lit snow under it, so be strict: big enough to be a lamp head, not a
+  // lit window pane far away; one per cluster (a row of fairy lights is not a row of lamps); few
+  const aspect = W / H, kept = [];
+  for (const l of lamps) {
+    if (l.r < 0.009) continue;
+    if (kept.some((k) => Math.hypot((k.x - l.x) * aspect, k.y - l.y) < 0.08)) continue;
+    kept.push(l);
+    if (kept.length >= 4) break;
+  }
+  lamps.length = 0;
+  lamps.push(...kept);
 
   const aux = x2.createImageData(W, H);
   const d = aux.data;

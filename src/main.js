@@ -393,59 +393,110 @@ function photoLong() {
   return px > 1700 && !MOBILE ? 2560 : 1600;
 }
 
-// ---- your own view: pick or drop a photo; it stays in this browser (src/photo.js)
+// ---- the view outside: the snowy square (baked), a few other photos (assets/views/), or your own.
+// Your own photo stays in this browser (src/photo.js); the others are analysed the same way on load.
 const photoBtn = document.getElementById('photo');
-const photoReset = document.getElementById('photo-reset');
+const viewMenu = document.getElementById('views');
 const photoFile = document.getElementById('photo-file');
 const credit = document.getElementById('credit');
+const VIEW_KEY = 'fog-view';
+const SQUARE = { id: 'square', name: '楚格广场', credit: credit.textContent, url: credit.href };
+let views = [SQUARE];
+let viewId = 'square';
 function say(text, ms = 4000) {
   hint.textContent = text;
   hint.classList.remove('gone');
   clearTimeout(say.t);
   say.t = setTimeout(() => hint.classList.add('gone'), ms);
 }
-function customUI(on) {
-  photoReset.hidden = !on;
-  credit.style.display = on ? 'none' : '';
+function setCredit(v) {
+  if (!v) { credit.style.display = 'none'; return; }
+  credit.style.display = '';
+  credit.textContent = v.credit;
+  credit.href = v.url;
+}
+function remember(id) {
+  viewId = id;
+  try { localStorage.setItem(VIEW_KEY, id); } catch (_) { /* private mode */ }
+  renderViewMenu();
+}
+async function showPhoto(blob, gen) {
+  const photo = await MyPhoto.decode(blob, photoLong());
+  const { aux, meta } = MyPhoto.analyse(photo);
+  if (gen !== photoGen) return null;
+  photoImgs.photo = photo;
+  photoImgs.aux = aux;
+  scene.setPhotoMeta(meta);
+  renderer?.uploadPhoto(photo, 'photo');
+  renderer?.uploadPhoto(aux, 'aux');
+  if (DEBUG) console.log('[photo]', photo.width, photo.height, meta.lamps.length, 'lamps');
+  return photo;
 }
 async function useOwnPhoto(blob, keep) {
   const gen = ++photoGen;
   photoBtn.disabled = true;
   try {
-    const photo = await MyPhoto.decode(blob, photoLong());
-    const { aux, meta } = MyPhoto.analyse(photo);
-    if (gen !== photoGen) return;
-    photoImgs.photo = photo;
-    photoImgs.aux = aux;
-    scene.setPhotoMeta(meta);
-    renderer?.uploadPhoto(photo, 'photo');
-    renderer?.uploadPhoto(aux, 'aux');
-    customUI(true);
+    const photo = await showPhoto(blob, gen);
+    if (!photo) return;
+    setCredit(null);
+    remember('own');
     if (keep) {
       // keep a resized copy, not the original file
       const small = await new Promise((r) => photo.toBlob(r, 'image/jpeg', 0.9));
       if (small) MyPhoto.saved.set(small);
       say('窗外换成了你的照片 · 照片只留在这台设备的浏览器里，不会上传');
     }
-    if (DEBUG) console.log('[photo] own photo', photo.width, photo.height, meta.lamps.length, 'lamps');
   } catch (e) {
     console.warn('own photo failed', e);
     if (keep) say('这张图片打不开，换一张试试');
-    else { MyPhoto.saved.clear(); loadPhoto(); }      // the kept photo is unreadable: back to the square
+    else useView('square');      // the kept photo is unreadable: back to the square
   } finally {
     photoBtn.disabled = false;
   }
 }
-photoBtn.addEventListener('click', () => photoFile.click());
+async function useView(id) {
+  const v = views.find((x) => x.id === id) || SQUARE;
+  if (v.id === 'square') {
+    setCredit(SQUARE);
+    remember('square');
+    return loadPhoto();
+  }
+  const gen = ++photoGen;
+  photoBtn.disabled = true;
+  try {
+    const r = await fetch(`assets/views/${v.id}_${photoLong()}.webp`);
+    if (!r.ok) throw new Error(v.id + ' ' + r.status);
+    if (!(await showPhoto(await r.blob(), gen))) return;
+    setCredit(v);
+    remember(v.id);
+  } catch (e) {
+    console.warn('view failed', e);
+    if (gen === photoGen) useView('square');
+  } finally {
+    photoBtn.disabled = false;
+  }
+}
+async function renderViewMenu() {
+  const own = await MyPhoto.saved.get();
+  const item = (id, name) => `<button type="button" data-view="${id}" class="${id === viewId ? 'on' : ''}">${name}</button>`;
+  viewMenu.innerHTML = views.map((v) => item(v.id, v.name)).join('')
+    + (own ? item('own', '你的照片') : '')
+    + '<button type="button" data-view="pick" class="pick">选一张自己的照片…</button>';
+}
+photoBtn.addEventListener('click', (e) => { e.stopPropagation(); viewMenu.hidden = !viewMenu.hidden; if (!viewMenu.hidden) renderViewMenu(); });
+document.addEventListener('pointerdown', (e) => { if (!viewMenu.hidden && !viewMenu.contains(e.target) && e.target !== photoBtn) viewMenu.hidden = true; });
+viewMenu.addEventListener('click', async (e) => {
+  const id = e.target.dataset && e.target.dataset.view;
+  if (!id) return;
+  viewMenu.hidden = true;
+  if (id === 'pick') photoFile.click();
+  else if (id === 'own') { const blob = await MyPhoto.saved.get(); if (blob) useOwnPhoto(blob, false); }
+  else if (id !== viewId) useView(id);
+});
 photoFile.addEventListener('change', () => {
   const f = photoFile.files && photoFile.files[0];
   if (f) useOwnPhoto(f, true);
   photoFile.value = '';
-});
-photoReset.addEventListener('click', () => {
-  MyPhoto.saved.clear();
-  customUI(false);
-  loadPhoto();
 });
 {
   const zone = document.getElementById('drop');
@@ -463,12 +514,22 @@ photoReset.addEventListener('click', () => {
     if (f) useOwnPhoto(f, true);
   });
 }
-// a photo chosen on an earlier visit, else the snowy square
+// the view chosen on an earlier visit (?view=<id> picks one), else the snowy square
 async function startPhoto() {
-  if (new URLSearchParams(location.search).has('square')) { loadPhoto(); return; }
-  const blob = await MyPhoto.saved.get();
-  if (blob) useOwnPhoto(blob, false);
-  else loadPhoto();
+  try {
+    const list = await (await fetch('assets/views/views.json')).json();
+    views = [SQUARE, ...list];
+  } catch (_) { /* only the square */ }
+  const Qs = new URLSearchParams(location.search);
+  let want = Qs.has('square') ? 'square' : Qs.get('view');
+  if (!want) try { want = localStorage.getItem(VIEW_KEY); } catch (_) { /* no storage */ }
+  if (!want) want = (await MyPhoto.saved.get()) ? 'own' : 'square';     // chosen before views existed
+  if (want === 'own') {
+    const blob = await MyPhoto.saved.get();
+    if (blob) return useOwnPhoto(blob, false);
+    want = 'square';
+  }
+  useView(want);
 }
 
 // Snow crystals are baked offline (bake/, Gravner-Griffeath model) into one atlas image.

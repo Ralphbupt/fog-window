@@ -56,6 +56,22 @@
     -webkit-tap-highlight-color: transparent;
   }
   #links button:disabled { opacity: .4; cursor: progress; }
+  .menu {
+    position: fixed; right: max(12px, env(safe-area-inset-right)); top: calc(max(10px, env(safe-area-inset-top)) + 38px); z-index: 5;
+    display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 14px; min-width: 150px;
+    border: 1px solid rgba(255, 238, 222, .18); background: rgba(20, 16, 14, .55);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  }
+  .menu[hidden] { display: none; }
+  .menu button {
+    font: 13px/1 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; letter-spacing: .1em; text-align: left;
+    color: rgba(255, 238, 222, .72); background: none; border: 0; border-radius: 9px; padding: 9px 12px; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .menu button:hover { background: rgba(255, 238, 222, .08); color: rgba(255, 238, 222, .95); }
+  .menu button.on { color: rgba(255, 226, 190, .98); }
+  .menu button.on::after { content: ' ✓'; opacity: .7; }
+  .menu button.pick { border-top: 1px solid rgba(255, 238, 222, .12); border-radius: 0 0 9px 9px; margin-top: 2px; color: rgba(255, 238, 222, .55); }
   #drop {
     position: fixed; inset: 14px; z-index: 6; display: none; pointer-events: none; border-radius: 18px;
     border: 1.5px dashed rgba(255, 238, 222, .45); background: rgba(20, 16, 14, .25);
@@ -99,13 +115,13 @@
 <button id="breath" type="button">呵气</button>
 <a id="credit" href="https://commons.wikimedia.org/wiki/File:CH.ZG.Zug_Landsgemeindeplatz_Restaurant_Platzm%C3%BChle_16x9%2BR_8192x4608.jpg" target="_blank" rel="noopener">Photo: Roy Egloff, CC BY-SA 4.0</a>
 <nav id="links">
-  <button id="photo" type="button" title="Your own view outside the window / 换成你自己的照片（只在本机，不会上传）">换景</button>
-  <button id="photo-reset" type="button" title="Back to the snowy square / 回到原来的雪景" hidden>原景</button>
+  <button id="photo" type="button" title="The view outside / 窗外的景色">换景</button>
   <a href="fire/" title="Fireplace / 壁炉">壁炉</a>
   <a href="https://github.com/Ralphbupt/fog-window/issues/new" target="_blank" rel="noopener" title="Feedback / 反馈">反馈</a>
   <a href="https://github.com/Ralphbupt/fog-window" target="_blank" rel="noopener" title="Source on GitHub / 源码，欢迎贡献">源码</a>
 </nav>
 <input id="photo-file" type="file" accept="image/*" hidden>
+<div id="views" class="menu" hidden></div>
 <div id="drop">松开，换成这张照片</div>
 <pre id="gl-error"></pre>
 <div id="debug"></div>

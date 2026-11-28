@@ -4,9 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 rm -rf dist
-mkdir -p dist/assets/photo dist/assets/crystals
+mkdir -p dist/assets/photo dist/assets/crystals dist/assets/views
 cp index.html _headers dist/
 cp -R src dist/
+cp assets/views/*.webp assets/views/views.json assets/views/LICENSE.txt dist/assets/views/
 cp assets/crystals/atlas.png assets/crystals/manifest.json dist/assets/crystals/
 cp assets/photo/outside_2560.webp assets/photo/outside_1600.webp assets/photo/outside_640.jpg \
    assets/photo/aux_960.png assets/photo/photo.json assets/photo/LICENSE.txt dist/assets/photo/

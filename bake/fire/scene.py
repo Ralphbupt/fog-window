@@ -1,7 +1,14 @@
 # Builds the hearth in Blender and renders everything the page needs to relight it in real time.
 #
-#   blender -b -P bake/fire/scene.py -- preview        quick look (all lights, 768 px)
-#   blender -b -P bake/fire/scene.py -- all            full bake into bake/out/fire/*.npy + camera.json
+#   blender -b -P bake/fire/scene.py -- preview [--style=S]   quick look (all lights, 768 px)
+#   blender -b -P bake/fire/scene.py -- all [--style=S]       full bake into bake/out/fire/<S>/*.npy + camera.json
+#
+# Styles share the firebox opening, grate, coal bed and light positions (the page's fire and logs
+# are fitted to those); they differ in the surround, mantel, lining, hearth, wall and floor:
+#   classic  painted wooden mantelpiece, slate slips, red brick firebox, parquet
+#   stone    stacked stone chimney breast, rough oak beam, flagstone hearth, worn boards
+#   marble   white marble Victorian surround, cast-iron slips, deep green walls
+#   modern   plaster wall, thin black steel frame, long concrete plinth, dark brick firebox
 #
 # The fire itself is not in the bake. Instead the hearth is rendered once per light position
 # ("light passes"); the page weights those passes by where the simulated flames are bright.
@@ -11,9 +18,12 @@ from mathutils import Vector, Matrix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.join(HERE, 'tex')
-OUT = os.path.join(HERE, '..', 'out', 'fire')
-os.makedirs(OUT, exist_ok=True)
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else ['preview']
+STYLE = next((a.split('=', 1)[1] for a in argv if a.startswith('--style=')), 'classic')
+argv = [a for a in argv if not a.startswith('--style=')] or ['preview']
+assert STYLE in ('classic', 'stone', 'marble', 'modern'), STYLE
+OUT = os.path.join(HERE, '..', 'out', 'fire', STYLE)
+os.makedirs(OUT, exist_ok=True)
 MODE = argv[0]
 random.seed(7)
 
@@ -186,14 +196,37 @@ def bar(name, a, b, r, mat, verts=12):
 
 
 # ---------------------------------------------------------------- materials
-soot_c = (0.0, DEPTH, 0.42)
-m_brick = pbr('firebrick', 'medieval_red_brick', bump=1.3, value=0.62, sat=0.75,
-              soot=dict(center=(0.0, DEPTH, 0.30), scale=(1.25, 0.5, 0.55), r0=0.25, r1=0.95, dark=0.03, noise=0.45))
+SOOT = dict(center=(0.0, DEPTH, 0.30), scale=(1.25, 0.5, 0.55), r0=0.25, r1=0.95, dark=0.03, noise=0.45)
+LINING = {   # firebox lining: texture set, material kwargs, uv size (m), displacement height
+    'classic': ('medieval_red_brick', dict(bump=1.3, value=0.62, sat=0.75), 1.5, 0.012),
+    'marble': ('medieval_red_brick', dict(bump=1.3, value=0.55, sat=0.7), 1.5, 0.012),
+    'stone': ('stacked_stone_wall', dict(bump=1.4, value=0.55, sat=0.6), 1.6, 0.02),
+    'modern': ('dark_brick_wall', dict(bump=1.1, value=0.5, sat=0.4), 1.3, 0.008),
+}[STYLE]
+m_brick = pbr('firebrick', LINING[0], soot=SOOT, **LINING[1])
 m_slate = pbr('slate', 'slate_floor', bump=1.0, value=0.8, rough_add=0.2)
 m_ash = pbr('ash', 'burned_ground_01', bump=0.7, value=0.95, sat=0.10, tint=(1.0, 0.97, 0.93), rough_add=0.3)
 m_iron = pbr('iron', 'rusty_metal_04', bump=0.6, value=0.22, sat=0.5, metallic=0.6, rough_add=0.1)
-m_wall = pbr('wall', 'beige_wall_001', bump=0.6, value=0.9, sat=0.7)
-m_floor = pbr('floor', 'herringbone_parquet', bump=0.8, value=0.75, rough_add=0.05)
+if STYLE == 'marble':     # a deep green drawing room
+    m_wall = pbr('wall', 'beige_wall_001', bump=0.6, value=0.55, sat=0.0, tint=(0.30, 0.42, 0.36))
+elif STYLE == 'modern':
+    m_wall = pbr('wall', 'grey_plaster', bump=0.5, value=0.95, sat=0.4)
+else:
+    m_wall = pbr('wall', 'beige_wall_001', bump=0.6, value=0.9, sat=0.7)
+if STYLE == 'stone':
+    m_floor = pbr('floor', 'wood_floor_worn', bump=0.9, value=0.7, rough_add=0.05)
+elif STYLE == 'modern':
+    m_floor = pbr('floor', 'herringbone_parquet', bump=0.6, value=0.95, sat=0.55, rough_add=0.05)
+else:
+    m_floor = pbr('floor', 'herringbone_parquet', bump=0.8, value=0.75, rough_add=0.05)
+m_marble = pbr('marble', 'marble_01', bump=0.3, value=1.0, sat=0.6)
+m_stone = pbr('stone', 'stacked_stone_wall', bump=1.4, value=0.75, sat=0.75)
+m_beam = pbr('beam', 'rough_wood', bump=1.2, value=0.55, sat=0.8)
+m_concrete = pbr('concrete', 'brushed_concrete', bump=0.6, value=0.85, sat=0.3)
+m_steel = bpy.data.materials.new('steel'); m_steel.use_nodes = True
+_s = m_steel.node_tree.nodes['Principled BSDF']
+_s.inputs['Base Color'].default_value = (0.02, 0.02, 0.022, 1); _s.inputs['Metallic'].default_value = 0.8
+_s.inputs['Roughness'].default_value = 0.45
 m_bark = pbr('bark', 'pine_bark', bump=1.0, value=0.8)
 m_paint = bpy.data.materials.new('paint'); m_paint.use_nodes = True
 _b = m_paint.node_tree.nodes['Principled BSDF']
@@ -297,42 +330,93 @@ m_depth = flat_emission('depth', _depth)
 hw, bw = OPEN_W / 2, BACK_W / 2
 WALL_H = 1.0
 side_len = math.hypot(hw - bw, DEPTH)
-grid('back', (-bw, DEPTH, 0), (BACK_W, 0, 0), (0, 0, WALL_H), m_brick, 1.5, disp='medieval_red_brick', disp_h=0.012, uv_off=(0.13, 0.02))
-grid('left', (-hw, 0, 0), (hw - bw, DEPTH, 0), (0, 0, WALL_H), m_brick, 1.5, disp='medieval_red_brick', disp_h=0.012, uv_off=(0.55, 0.02))
-grid('right', (bw, DEPTH, 0), (hw - bw, -DEPTH, 0), (0, 0, WALL_H), m_brick, 1.5, disp='medieval_red_brick', disp_h=0.012, uv_off=(0.31, 0.02))
+LT, LS, LH = LINING[0], LINING[2], LINING[3]
+grid('back', (-bw, DEPTH, 0), (BACK_W, 0, 0), (0, 0, WALL_H), m_brick, LS, disp=LT, disp_h=LH, uv_off=(0.13, 0.02))
+grid('left', (-hw, 0, 0), (hw - bw, DEPTH, 0), (0, 0, WALL_H), m_brick, LS, disp=LT, disp_h=LH, uv_off=(0.55, 0.02))
+grid('right', (bw, DEPTH, 0), (hw - bw, -DEPTH, 0), (0, 0, WALL_H), m_brick, LS, disp=LT, disp_h=LH, uv_off=(0.31, 0.02))
 grid('throat', (-hw, 0, WALL_H), (OPEN_W, 0, 0), (0, DEPTH, 0), m_black, 1.0)
-grid('underfloor', (-hw, 0, -0.002), (OPEN_W, 0, 0), (0, DEPTH, 0), m_brick, 1.5, uv_off=(0.2, 0.4))
+grid('underfloor', (-hw, 0, -0.002), (OPEN_W, 0, 0), (0, DEPTH, 0), m_brick, LS, uv_off=(0.2, 0.4))
 
-# the living-room wall around the opening (4 pieces of painted plaster)
 WX, WZ, S = 3.6, 3.0, 2.0
-grid('wall_l', (-WX, 0, FLOOR_Z), (WX - hw, 0, 0), (0, 0, WZ), m_wall, S)
-grid('wall_r', (hw, 0, FLOOR_Z), (WX - hw, 0, 0), (0, 0, WZ), m_wall, S, uv_off=(0.37, 0.0))
-grid('wall_t', (-hw, 0, OPEN_H), (OPEN_W, 0, 0), (0, 0, WZ - OPEN_H), m_wall, S, uv_off=(0.11, 0.4))
-# slate slips framing the opening, then a painted wooden mantelpiece
+
+
+def wall_around(x0, x1, mat, size, top=OPEN_H, y=0.0, disp=None, disp_h=0.0):
+    """A wall face at depth y over x0..x1, floor to ceiling, with the firebox opening cut out."""
+    grid('wall_l', (x0, y, FLOOR_Z), (-hw - x0, 0, 0), (0, 0, WZ), mat, size, disp=disp, disp_h=disp_h)
+    grid('wall_r', (hw, y, FLOOR_Z), (x1 - hw, 0, 0), (0, 0, WZ), mat, size, uv_off=(0.37, 0.0), disp=disp, disp_h=disp_h)
+    grid('wall_t', (-hw, y, top), (OPEN_W, 0, 0), (0, 0, WZ - top + FLOOR_Z), mat, size, uv_off=(0.11, 0.4), disp=disp, disp_h=disp_h)
+
+
+def bevelled(name, lo, hi, mat, w=0.005, size=1.0):
+    ob = box(name, lo, hi, mat, size)
+    bv = ob.modifiers.new('bevel', 'BEVEL'); bv.width = w; bv.segments = 3
+    return ob
+
+
+def slab_hearth(mat, x, depth=0.46, tex='slate_floor', disp_h=0.004, size=1.6):
+    """A raised hearth slab in front of the opening (its top at z = 0)."""
+    grid('hearth', (-x, -depth, 0), (2 * x, 0, 0), (0, depth, 0), mat, size, disp=tex, disp_h=disp_h, res=0.004, uv_off=(0.1, 0.3))
+    box('hearth_edge', (-x, -depth, FLOOR_Z), (x, -depth + 0.005, -0.001), mat, 0.9)
+    box('hearth_side_l', (-x, -depth, FLOOR_Z), (-x + 0.005, 0, -0.001), mat, 0.9)
+    box('hearth_side_r', (x - 0.005, -depth, FLOOR_Z), (x, 0, -0.001), mat, 0.9)
+
+
 SL = 0.13
-box('slip_l', (-hw - SL, -0.022, 0), (-hw, 0.03, OPEN_H + SL), m_slate, 0.9)
-box('slip_r', (hw, -0.022, 0), (hw + SL, 0.03, OPEN_H + SL), m_slate, 0.9)
-box('slip_t', (-hw, -0.022, OPEN_H), (hw, 0.03, OPEN_H + SL), m_slate, 0.9)
-box('lintel', (-hw, -0.03, OPEN_H - 0.01), (hw, 0.05, OPEN_H + 0.003), m_iron, 0.5)
-LEG0, LEG1, MT = hw + SL, hw + SL + 0.17, OPEN_H + SL
-for name, lo, hi in (
-        ('leg_l', (-LEG1, -0.075, FLOOR_Z), (-LEG0, 0, MT + 0.24)), ('leg_r', (LEG0, -0.075, FLOOR_Z), (LEG1, 0, MT + 0.24)),
-        ('plinth_l', (-LEG1 - 0.012, -0.09, FLOOR_Z), (-LEG0 + 0.012, 0, 0.11)), ('plinth_r', (LEG0 - 0.012, -0.09, FLOOR_Z), (LEG1 + 0.012, 0, 0.11)),
-        ('header', (-LEG0, -0.075, MT), (LEG0, 0, MT + 0.24)),
-        ('panel', (-LEG0 + 0.06, -0.088, MT + 0.05), (LEG0 - 0.06, 0, MT + 0.19)),
-        ('mould', (-LEG1 - 0.02, -0.12, MT + 0.24), (LEG1 + 0.02, 0, MT + 0.275)),
-        ('shelf', (-LEG1 - 0.07, -0.21, MT + 0.275), (LEG1 + 0.07, 0, MT + 0.315))):
-    ob = box(name, lo, hi, m_paint)
-    bv = ob.modifiers.new('bevel', 'BEVEL'); bv.width = 0.005; bv.segments = 3
-SHELF_Z = MT + 0.315
-# skirting board along the wall
-box('skirt_l', (-WX, -0.016, FLOOR_Z), (-LEG1 - 0.012, 0, FLOOR_Z + 0.12), m_paint)
-box('skirt_r', (LEG1 + 0.012, -0.016, FLOOR_Z), (WX, 0, FLOOR_Z + 0.12), m_paint)
-# raised slate hearth, parquet floor
-grid('hearth', (-LEG1 - 0.08, -0.46, 0), (2 * LEG1 + 0.16, 0, 0), (0, 0.46, 0), m_slate, 1.6, disp='slate_floor', disp_h=0.004, res=0.004, uv_off=(0.1, 0.3))
-box('hearth_edge', (-LEG1 - 0.08, -0.46, FLOOR_Z), (LEG1 + 0.08, -0.455, -0.001), m_slate, 0.9)
-box('hearth_side_l', (-LEG1 - 0.08, -0.46, FLOOR_Z), (-LEG1 - 0.075, 0, -0.001), m_slate, 0.9)
-box('hearth_side_r', (LEG1 + 0.075, -0.46, FLOOR_Z), (LEG1 + 0.08, 0, -0.001), m_slate, 0.9)
+if STYLE in ('classic', 'marble'):
+    # slips framing the opening (slate, or cast iron), then a mantelpiece (painted wood, or marble)
+    slip = m_slate if STYLE == 'classic' else m_steel
+    trim = m_paint if STYLE == 'classic' else m_marble
+    wall_around(-WX, WX, m_wall, S)
+    box('slip_l', (-hw - SL, -0.022, 0), (-hw, 0.03, OPEN_H + SL), slip, 0.9)
+    box('slip_r', (hw, -0.022, 0), (hw + SL, 0.03, OPEN_H + SL), slip, 0.9)
+    box('slip_t', (-hw, -0.022, OPEN_H), (hw, 0.03, OPEN_H + SL), slip, 0.9)
+    box('lintel', (-hw, -0.03, OPEN_H - 0.01), (hw, 0.05, OPEN_H + 0.003), m_iron, 0.5)
+    LEG0, LEG1, MT = hw + SL, hw + SL + (0.17 if STYLE == 'classic' else 0.21), OPEN_H + SL
+    if STYLE == 'marble':   # Victorian: corbels under a deeper shelf, a raised keystone panel
+        for sx in (-1, 1):
+            bevelled(f'corbel{sx}', (min(sx * LEG0, sx * LEG1) - 0.01, -0.11, MT + 0.10), (max(sx * LEG0, sx * LEG1) + 0.01, 0, MT + 0.24), trim)
+    for name, lo, hi in (
+            ('leg_l', (-LEG1, -0.075, FLOOR_Z), (-LEG0, 0, MT + 0.24)), ('leg_r', (LEG0, -0.075, FLOOR_Z), (LEG1, 0, MT + 0.24)),
+            ('plinth_l', (-LEG1 - 0.012, -0.09, FLOOR_Z), (-LEG0 + 0.012, 0, 0.11)), ('plinth_r', (LEG0 - 0.012, -0.09, FLOOR_Z), (LEG1 + 0.012, 0, 0.11)),
+            ('header', (-LEG0, -0.075, MT), (LEG0, 0, MT + 0.24)),
+            ('panel', (-LEG0 + 0.06, -0.088, MT + 0.05), (LEG0 - 0.06, 0, MT + 0.19)),
+            ('mould', (-LEG1 - 0.02, -0.12, MT + 0.24), (LEG1 + 0.02, 0, MT + 0.275)),
+            ('shelf', (-LEG1 - 0.07, -0.21 - (0.03 if STYLE == 'marble' else 0), MT + 0.275), (LEG1 + 0.07, 0, MT + 0.315))):
+        bevelled(name, lo, hi, trim)
+    SHELF_Z = MT + 0.315
+    box('skirt_l', (-WX, -0.016, FLOOR_Z), (-LEG1 - 0.012, 0, FLOOR_Z + 0.12), m_paint)
+    box('skirt_r', (LEG1 + 0.012, -0.016, FLOOR_Z), (WX, 0, FLOOR_Z + 0.12), m_paint)
+    if STYLE == 'classic':
+        slab_hearth(m_slate, LEG1 + 0.08)
+    else:
+        slab_hearth(m_marble, LEG1 + 0.08, tex='marble_01', disp_h=0.001, size=1.2)
+    PIC_Z = SHELF_Z + 0.52
+elif STYLE == 'stone':
+    # a stacked-stone chimney breast in the plaster wall, an oak beam over the opening
+    BX = 0.95                                 # half width of the stone
+    wall_around(-BX, BX, m_stone, 1.8, disp='stacked_stone_wall', disp_h=0.035)
+    grid('plaster_l', (-WX, 0, FLOOR_Z), (WX - BX, 0, 0), (0, 0, WZ), m_wall, S)
+    grid('plaster_r', (BX, 0, FLOOR_Z), (WX - BX, 0, 0), (0, 0, WZ), m_wall, S, uv_off=(0.37, 0.0))
+    beam = box('beam', (-0.80, -0.16, OPEN_H - 0.01), (0.80, 0.02, OPEN_H + 0.21), m_beam, 1.4)
+    bv = beam.modifiers.new('bevel', 'BEVEL'); bv.width = 0.012; bv.segments = 2
+    SHELF_Z = OPEN_H + 0.21
+    box('skirt_l', (-WX, -0.016, FLOOR_Z), (-BX, 0, FLOOR_Z + 0.12), m_paint)
+    box('skirt_r', (BX, -0.016, FLOOR_Z), (WX, 0, FLOOR_Z + 0.12), m_paint)
+    slab_hearth(m_slate, BX, depth=0.52, disp_h=0.008)
+    PIC_Z = SHELF_Z + 0.55
+else:  # modern
+    wall_around(-WX, WX, m_wall, 2.2)
+    F = 0.035                                 # a thin blackened-steel frame around the opening
+    box('frame_l', (-hw - F, -0.012, 0), (-hw, 0.02, OPEN_H + F), m_steel, 0.5)
+    box('frame_r', (hw, -0.012, 0), (hw + F, 0.02, OPEN_H + F), m_steel, 0.5)
+    box('frame_t', (-hw, -0.012, OPEN_H), (hw, 0.02, OPEN_H + F), m_steel, 0.5)
+    # a long, low concrete plinth the firebox sits on, with a shadow gap at the floor
+    PL = 1.45
+    plinth = box('plinth', (-PL, -0.42, FLOOR_Z + 0.012), (PL, 0.0, 0.0), m_concrete, 1.2)
+    bv = plinth.modifiers.new('bevel', 'BEVEL'); bv.width = 0.003; bv.segments = 2
+    box('plinth_gap', (-PL + 0.02, -0.40, FLOOR_Z), (PL - 0.02, 0.0, FLOOR_Z + 0.012), m_black, 0.5)
+    SHELF_Z = None
+    PIC_Z = OPEN_H + 0.62
 grid('floor', (-4.0, -6.0, FLOOR_Z), (8.0, 0, 0), (0, 6.0, 0), m_floor, 1.8, uv_off=(0.1, 0.2))
 
 
@@ -354,16 +438,19 @@ prop('Ottoman_01', (-1.62, -1.35, FLOOR_Z), rot=math.radians(20))
 prop('side_table_01', (-1.50, -0.34, FLOOR_Z), rot=0.2)
 prop('ceramic_vase_01', (-1.52, -0.36, FLOOR_Z + 0.548), scale=0.75)
 prop('potted_plant_02', (1.72, -0.40, FLOOR_Z), rot=1.0, scale=1.25)
-prop('mantel_clock_01', (0.0, -0.10, SHELF_Z))
-for o in prop('hanging_picture_frame_01', (0.0, -0.002, SHELF_Z + 0.52)):      # hung landscape
-    o.matrix_world = Matrix.Translation((0, 0, SHELF_Z + 0.52)) @ Matrix.Rotation(math.pi / 2, 4, 'Y') @ Matrix.Translation((0, 0, -SHELF_Z - 0.52)) @ o.matrix_world
+if SHELF_Z is not None:
+    prop('mantel_clock_01', (0.0, -0.08, SHELF_Z))
+else:
+    prop('mantel_clock_01', (0.95, -0.16, 0.0), rot=-0.25)        # on the plinth, off to the side
+for o in prop('hanging_picture_frame_01', (0.0, -0.002, PIC_Z)):      # hung landscape
+    o.matrix_world = Matrix.Translation((0, 0, PIC_Z)) @ Matrix.Rotation(math.pi / 2, 4, 'Y') @ Matrix.Translation((0, 0, -PIC_Z)) @ o.matrix_world
 # the picture: the blue-hour square from the fog window next door
 m_pic = bpy.data.materials.new('picture'); m_pic.use_nodes = True
 _t = m_pic.node_tree.nodes.new('ShaderNodeTexImage')
 _t.image = bpy.data.images.load(os.path.join(HERE, '..', '..', 'assets', 'photo', 'outside_1600.webp'))
 m_pic.node_tree.links.new(_t.outputs['Color'], m_pic.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
 m_pic.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 0.25
-pic = grid('picture', (-0.38, -0.019, SHELF_Z + 0.52 - 0.214), (0.76, 0, 0), (0, 0, 0.428), m_pic, 1.0)
+pic = grid('picture', (-0.38, -0.019, PIC_Z - 0.214), (0.76, 0, 0), (0, 0, 0.428), m_pic, 1.0)
 for l, uv in zip(pic.data.uv_layers[0].data, ((0, 0), (1, 0), (1, 1), (0, 1))):
     l.uv = uv
 prop('wicker_basket_01', (-0.98, -0.62, FLOOR_Z), rot=0.3, scale=1.25)

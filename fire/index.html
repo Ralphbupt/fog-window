@@ -44,6 +44,21 @@
   body.idle #links { opacity: 0; pointer-events: none; }
   body.idle canvas { cursor: none; }
   #links { transition: opacity .8s; }
+  .menu {
+    position: fixed; right: max(12px, env(safe-area-inset-right)); top: calc(max(10px, env(safe-area-inset-top)) + 38px); z-index: 5;
+    display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 14px; min-width: 120px;
+    border: 1px solid rgba(255, 232, 210, .18); background: rgba(20, 14, 10, .55);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  }
+  .menu[hidden] { display: none; }
+  .menu button {
+    font: 13px/1 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; letter-spacing: .1em; text-align: left;
+    color: rgba(255, 232, 210, .7); background: none; border: 0; border-radius: 9px; padding: 9px 12px; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .menu button:hover { background: rgba(255, 232, 210, .08); color: rgba(255, 232, 210, .95); }
+  .menu button.on { color: rgba(255, 214, 170, .98); }
+  .menu button.on::after { content: ' ✓'; opacity: .7; }
   #gl-error {
     position: fixed; inset: 0; margin: 0; padding: 24px; z-index: 10; display: none; overflow: auto;
     background: #140d0c; color: #f4d8d0; white-space: pre-wrap;
@@ -80,10 +95,12 @@
   <button id="add" type="button" title="Add a log (L)">添柴</button>
   <button id="sound" type="button" title="Sound (M)">声音</button>
   <button id="view" type="button" title="Near / far">远近</button>
+  <button id="style" type="button" title="Fireplace style / 壁炉款式">款式</button>
   <button id="full" type="button" title="Fullscreen (F)" hidden>全屏</button>
   <a href="../" title="Fog Window / 雾窗">雾窗</a>
   <a href="https://github.com/Ralphbupt/fog-window" target="_blank" rel="noopener" title="Source on GitHub / 源码">源码</a>
 </nav>
+<div id="styles" class="menu" hidden></div>
 <pre id="gl-error"></pre>
 <div id="debug"></div>
 <script>

@@ -18,7 +18,9 @@ A fogged window on a snowy evening. Draw on the glass with your finger or mouse:
 | 重力 Gravity | — | 倾斜手机（iOS 需授权，需 HTTPS） |
 | 换景 Your view | 右上角「换景」，或把图片拖进窗口 | 「换景」选一张照片 |
 
-窗外可以换成你自己的照片：照片只在你的浏览器里处理和保存（IndexedDB），不会上传到任何地方；页面会像离线烘焙原图那样，自动找出路灯、亮着的窗户、天空和远近，让灯光透过雾晕开、近处随视角移动得多一些。按「原景」回到楚格广场。
+右上角「换景」选窗外的景色：楚格广场（原景）、舍金根老街、哥本哈根落雪、塔林圣诞集市、银山温泉、阿姆斯特丹运河、林中小屋，或者你自己的照片（也可以直接把图片拖进窗口）。`?view=copenhagen` 直接指定。
+
+你自己的照片：照片只在你的浏览器里处理和保存（IndexedDB），不会上传到任何地方；页面会像离线烘焙原图那样，自动找出路灯、亮着的窗户、天空和远近，让灯光透过雾晕开、近处随视角移动得多一些。
 
 URL 参数：`?square`（忽略已换的照片，显示原景）、`?debug`（帧率、调试视图，按 0–9 切换）、`?mobile`（在桌面模拟手机画质）、`?half`（强制半精度纹理）。
 
@@ -46,7 +48,7 @@ python3 -m http.server 8000
 
 **<https://fog.liko.page/fire/>** · 源码在 [`fire/`](fire/)
 
-客厅里的壁炉。滚轮或双指缩放，可以凑近看火，也可以退后看整个客厅（挂画就是雾窗外的那个广场）。添柴：拉远后从左下角的柴篮里拖一根出来，或点右上角 / 按 `L`，木柴会跟着鼠标（手指），移到火上点一下（松手）放下，`Esc` 取消；拖动拨火、按住（或按住空格）吹气；不管它的话，木柴会慢慢烧成炭，火变小，最后只剩余烬。火的状态会记住：关掉页面它也在继续烧，一根柴大约烧二十分钟，过几个小时回来就是冷炉膛，放上柴点「点火」（`K`）重新生起来。柴有三种，轮流从柴篮里出来：松木易燃、火大、噼啪多、烧得快；橡木难点着、烧得久、炭火旺；桦木一点就着。`?fresh` 从一炉旺火重新开始。`M` 或右上角开声音。URL 参数：`?speed=8`（烧得快 8 倍）、`?debug`、`?mobile`。
+客厅里的壁炉。滚轮或双指缩放，可以凑近看火，也可以退后看整个客厅（挂画就是雾窗外的那个广场）。添柴：拉远后从左下角的柴篮里拖一根出来，或点右上角 / 按 `L`，木柴会跟着鼠标（手指），移到火上点一下（松手）放下，`Esc` 取消；拖动拨火、按住（或按住空格）吹气；不管它的话，木柴会慢慢烧成炭，火变小，最后只剩余烬。火的状态会记住：关掉页面它也在继续烧，一根柴大约烧二十分钟，过几个小时回来就是冷炉膛，放上柴点「点火」（`K`）重新生起来。柴有三种，轮流从柴篮里出来：松木易燃、火大、噼啪多、烧得快；橡木难点着、烧得久、炭火旺；桦木一点就着。右上角「款式」换壁炉：经典（白漆木壁炉台、红砖炉膛）、石砌（叠石炉身、粗木横梁）、大理石（维多利亚式白大理石、墨绿墙）、现代（灰泥墙、细钢框、混凝土长台）；换款式时火照常烧，不会熄。`?style=stone` 直接指定。`?fresh` 从一炉旺火重新开始。`M` 或右上角开声音。URL 参数：`?speed=8`（烧得快 8 倍）、`?debug`、`?mobile`。
 
 A fireplace in the same room. Add logs, poke the fire by dragging, hold to blow on it; left alone it burns down to embers. The flames are a fluid simulated live; nothing is video.
 
@@ -55,7 +57,7 @@ A fireplace in the same room. Add logs, poke the fire by dragging, hold to blow 
 - **木柴** `fire/src/mesh.js`, `fire/src/logs.js` — 每根木柴现场生成（劈开的截面、扫描树皮的起伏），着火、炭化、龟裂发红、烧塌落进炭床都由状态驱动。
 - **声音** `fire/src/audio.js` — 一段真实的柴火录音循环播放，音量和明亮度跟着火势走；和火星同步的爆裂声、落柴声、吹气声是合成的。
 
-重新烘焙炉膛：`python3 bake/fire/fetch.py`（下载贴图和家具模型）→ `blender -b -P bake/fire/scene.py -- all` → `python3 bake/fire/pack.py`。
+重新烘焙炉膛：`python3 bake/fire/fetch.py`（下载贴图和家具模型）→ `blender -b -P bake/fire/scene.py -- all --style=classic` → `python3 bake/fire/pack.py classic`（款式：classic / stone / marble / modern，每款在 M 系列 Mac 上约 10 分钟）。
 
 ## 贡献 / Contributing
 
@@ -71,5 +73,6 @@ Issues and PRs welcome — bug reports with browser/device info, realism and per
 
 - 代码 / Code: [MIT](LICENSE)
 - 窗外照片 / Background photo: Roy Egloff, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)，来源 [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:CH.ZG.Zug_Landsgemeindeplatz_Restaurant_Platzm%C3%BChle_16x9%2BR_8192x4608.jpg)。`assets/photo/` 下由它缩放、派生的图片（包括深度图和遮罩）同样以 CC BY-SA 4.0 发布，见 [`assets/photo/LICENSE.txt`](assets/photo/LICENSE.txt)。
-- 壁炉贴图 / Fireplace textures: [Poly Haven](https://polyhaven.com)（CC0）：贴图 Medieval Red Brick、Slate Floor、Burned Ground 01、Pine Bark、Rusty Metal 04、Herringbone Parquet、Beige Wall 001；模型 ArmChair 01、Ottoman 01、Side Table 01、Ceramic Vase 01、Potted Plant 02、Mantel Clock 01、Hanging Picture Frame 01、Wicker Basket 01。
+- 其他窗景 / Other window views: 舍金根老街 Harke（CC BY-SA 3.0）、哥本哈根 Kristoffer Trolle（CC BY 2.0）、塔林 jonathan exon（CC BY-SA 3.0）、银山温泉 Eiji Kikuta（CC0）、阿姆斯特丹 Fons Heijnsbroek（CC0）、林中小屋 Lisa Hupp / USFWS（公有领域），均来自 Wikimedia Commons，详见 [`assets/views/LICENSE.txt`](assets/views/LICENSE.txt)。
+- 壁炉贴图 / Fireplace textures: [Poly Haven](https://polyhaven.com)（CC0）：贴图 Medieval Red Brick、Slate Floor、Burned Ground 01、Pine Bark、Rusty Metal 04、Herringbone Parquet、Beige Wall 001、Stacked Stone Wall、Rough Wood、Wood Floor Worn、Marble 01、Dark Brick Wall、Grey Plaster、Brushed Concrete；模型 ArmChair 01、Ottoman 01、Side Table 01、Ceramic Vase 01、Potted Plant 02、Mantel Clock 01、Hanging Picture Frame 01、Wicker Basket 01。
 - 壁炉声音 / Fire sound: “Campfire sound ambience” by Glaneur de sons, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)，来源 [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Campfire_sound_ambience.ogg)（原始出处 Freesound），剪成无缝循环并转码。

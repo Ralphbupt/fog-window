@@ -6,7 +6,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DST = os.path.join(HERE, 'tex')
 os.makedirs(DST, exist_ok=True)
 SETS = ['medieval_red_brick', 'slate_floor', 'burned_ground_01', 'pine_bark', 'rusty_metal_04',
-        'herringbone_parquet', 'beige_wall_001']
+        'herringbone_parquet', 'beige_wall_001',
+        # other fireplace styles (scene.py --style): stone, marble, modern
+        'stacked_stone_wall', 'rough_wood', 'wood_floor_worn', 'marble_01', 'dark_brick_wall', 'grey_plaster',
+        'brushed_concrete']
 # furniture and props (glTF, 2k textures) for the living room
 MODELS = ['ArmChair_01', 'side_table_01', 'potted_plant_02', 'wicker_basket_01', 'mantel_clock_01',
           'hanging_picture_frame_01', 'ceramic_vase_01', 'Ottoman_01']
