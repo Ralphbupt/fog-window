@@ -135,8 +135,10 @@ void main() {
     src = max(src, a);
     jet += n.xz * a;
     // smouldering wood gives off smoke that is warm enough to rise but not to glow
-    float sm = uLogC[i].w * shell * up * (0.4 + 0.6 * patchy);
-    S += uDt * 5.0 * sm;
+    // in a few jets along the log, so it leaves as separate plumes
+    float jetty = smoothstep(0.45, 0.85, vnoise3(vec3(h * len * 16.0 + seed * 13.0, uTime * 0.12 + seed, uLayer * 2.3)));
+    float sm = uLogC[i].w * shell * up * jetty;
+    S += uDt * 9.0 * sm;
     T = max(T, 0.17 * sm);
   }
   // small flames over the ember bed, under and between the logs
@@ -304,7 +306,7 @@ vec3 rayDir(vec2 m) {
 
 const FLAME = `
 // what a parcel of burning gas looks like: rgb radiance and how much it hides what is behind
-vec4 flame(vec4 s, float fil) {
+vec4 flame(vec4 s, float fil, float wisp) {
   float T = s.r, Y = s.g;
   float body = smoothstep(0.22, 1.3, T);
   // thin flame is stringy: filaments show most where the sheet is faint
@@ -315,8 +317,9 @@ vec4 flame(vec4 s, float fil) {
   // the fuel-rich base burns blue before the soot lights up
   c += vec3(0.05, 0.12, 0.42) * smoothstep(0.55, 1.0, Y) * smoothstep(0.7, 0.2, T) * uFlameGain * 0.05;
   // smoke: what is left once the gas has cooled; it dims what is behind and catches a little firelight
-  float smoke = clamp(s.a * 0.36 * (0.3 + 0.7 * fil), 0.0, 0.55) * smoothstep(0.55, 0.12, T);
-  c += vec3(0.17, 0.11, 0.065) * smoke * uSmokeLit;
+  // the grid only knows where smoke is; how it looks is thin ribbons
+  float smoke = clamp(s.a * (0.03 + 1.6 * wisp), 0.0, 0.55) * smoothstep(0.55, 0.12, T);
+  c += (vec3(0.34, 0.24, 0.16) * uSmokeLit + 0.025) * smoke;
   return vec4(c, clamp(body * 0.22 + smoke, 0.0, 0.65));
 }
 vec4 bicubic(sampler2D tex, vec2 uv, vec2 texel) {
@@ -411,7 +414,15 @@ vec4 layer(sampler2D st, vec3 dir, float y, float D, inout vec3 col) {
   float f1 = vnoise3(vec3(uv.x * 115.0 + bend, uv.y * 24.0 - uTime * 40.0, y * 50.0));
   float f2 = vnoise3(vec3(uv.x * 250.0 - bend * 1.7, uv.y * 55.0 - uTime * 75.0, y * 31.0));
   float fil = 0.62 * (1.0 - abs(2.0 * f1 - 1.0)) + 0.38 * (1.0 - abs(2.0 * f2 - 1.0));
-  vec4 f = flame(s, fil);
+  // smoke ribbons: ridges of a warped noise, stretched upward and drifting slower than the flame;
+  // the warp grows with height so a ribbon leaves the wood straight and curls as it climbs
+  vec3 sq = vec3(uv.x * 16.0, uv.y * 5.0 - uTime * 0.55, y * 7.0 + uTime * 0.07);
+  vec2 wq = vec2(vnoise3(sq), vnoise3(sq + 17.0)) - 0.5;
+  float climb = smoothstep(0.1, 0.7, uv.y);
+  float wn = vnoise3(vec3(uv.x * 34.0 + wq.x * (3.0 + 16.0 * climb), uv.y * 4.0 - uTime * 0.8 + wq.y * 2.0, y * 11.0));
+  float rib = 1.0 - abs(2.0 * wn - 1.0);
+  float wisp = rib * rib * rib * rib * (0.5 + vnoise3(sq * 1.3 + 5.0));
+  vec4 f = flame(s, fil, wisp);
   float vis = smoothstep(-0.012, 0.012, D - t);
   col = col * (1.0 - f.a * vis) + f.rgb * vis;
   return f * vis;
@@ -467,6 +478,7 @@ void main() {
   acc += layer(uSt0, dir0, uPlaneY.x, D, col);
 
   if (uDebug == 1) col = vec3(texture(uDepth, mc).r);
+  if (uDebug == 3) { float t; vec4 s = texture(uSt1, planeUv(dir0, uPlaneY.y, t)); col = vec3(s.a); }
   if (uDebug == 2) { float t; vec4 s = texture(uSt1, planeUv(dir0, uPlaneY.y, t)); col = vec3(s.r, s.g, s.b * 0.3); }
   o = vec4(col, 1.0);
 }`;

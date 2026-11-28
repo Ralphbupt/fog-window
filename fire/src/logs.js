@@ -176,8 +176,9 @@ export class Logs {
         if (l.drop) continue;
       }
       const blow = this.blow, W = WOODS[l.wood];
-      // catching fire: slow on a dying fire, quick on a hot one
-      if (l.ignite < 1) l.ignite = Math.min(1, l.ignite + dt * sp * W.ignite * (0.012 + 0.16 * ambient * ambient));
+      // catching fire: slow on a dying fire, quicker on a hot one, and it smokes meanwhile
+      // (on a good fire pine flames up in ~12 s, oak takes most of a minute)
+      if (l.ignite < 1) l.ignite = Math.min(1, l.ignite + dt * sp * W.ignite * (0.012 + 0.035 * ambient * ambient));
       const lit = l.ignite * l.ignite;
       // volatile fuel feeds the flames; char burns as glowing coal afterwards
       const rate = lit * (0.55 + 0.45 * clamp01(fire / 2) + 0.8 * blow);
