@@ -15,4 +15,9 @@ cp assets/photo/outside_3840.webp assets/photo/outside_2560.webp assets/photo/ou
 mkdir -p dist/fire
 cp -R fire/index.html fire/src fire/assets dist/fire/
 cp LICENSE dist/
+# every deploy loads one consistent set of modules: stamp each module URL with this build's version,
+# so a browser (or a CDN that caches longer than _headers asks) can never mix old and new files
+V=$(date +%s)
+perl -pi -e "s/((?:from|import)\s*\(?\s*'[^']+\.js)'/\$1?v=$V'/g" dist/src/*.js dist/fire/src/*.js
+perl -pi -e "s/s\.src = 'src\/main\.js'/s.src = 'src\/main.js?v=$V'/" dist/index.html dist/fire/index.html
 echo "dist/ ready: $(du -sh dist | cut -f1)"

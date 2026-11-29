@@ -201,7 +201,7 @@
   // python -m http.server sends no Cache-Control, so the browser may run stale modules after an
   // edit. Revalidate every module first (cheap 304s), then start.
   (function () {
-    var files = ['main', 'gl', 'renderer', 'shaders', 'scene', 'drops', 'input', 'snow', 'photo', '../fire/src/logs'];
+    var files = ['main', 'gl', 'renderer', 'shaders', 'scene', 'drops', 'input', 'snow', 'photo', 'i18n', '../fire/src/logs'];
     var go = function () { var s = document.createElement('script'); s.type = 'module'; s.src = 'src/main.js'; document.body.appendChild(s); };
     if (!window.fetch || location.protocol === 'file:') { go(); return; }
     Promise.all(files.map(function (f) { return fetch('src/' + f + '.js', { cache: 'no-cache' }).catch(function () {}); })).then(go, go);
