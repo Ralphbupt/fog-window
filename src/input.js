@@ -50,6 +50,7 @@ export class Input {
     });
     addEventListener('keyup', (e) => { if (e.code === 'Space') this.keyBreath = false; });
     addEventListener('blur', () => { this.keyBreath = false; bOff(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.keyBreath = false; bOff(); } });
   }
 
   pos(e) {
@@ -90,8 +91,13 @@ export class Input {
     if (!s) return;
     const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     const evs = list.length ? list : [e];
-    // breathing: the finger now steers the breath instead of drawing
-    if (s.breathing) { s.x0 = p0.x; s.y0 = p0.y; return; }
+    // breathing: the finger now steers the breath instead of drawing. But a finger that rested a
+    // moment and then sets off quickly was starting a stroke, not breathing: give it back to drawing.
+    if (s.breathing) {
+      const quick = s.tb && e.timeStamp - s.tb < 320 && Math.hypot(p0.x - s.x0, p0.y - s.y0) > 10;
+      if (!quick) { s.x0 = p0.x; s.y0 = p0.y; return; }
+      s.breathing = false; s.tb = 0; s.noBreath = true;
+    }
     for (const ce of evs) {
       const p = this.pos(ce);
       // a touch only starts drawing once the finger has clearly moved (a still press may be a
@@ -124,11 +130,12 @@ export class Input {
 
   // Returns the breath splat for this frame, or null.
   breath(dt, cssW, cssH) {
-    // long press (~0.4 s) without moving breathes at that spot
+    // long press (~0.5 s) without moving breathes at that spot
     let press = null;
     const now = performance.now();
     for (const s of this.strokes.values()) {
-      if (s.breathing || (s.touch && !s.moved && now - s.t0 > 380)) { s.breathing = true; press = s; }
+      if (!s.breathing && s.touch && !s.moved && !s.noBreath && now - s.t0 > 480) { s.breathing = true; s.tb = now; }
+      if (s.breathing) press = s;
     }
     const on = this.keyBreath || this.btnBreath || !!press;
     if (!on) { this.hold = 0; return null; }
