@@ -76,6 +76,8 @@ export class Input {
     const s = { x: p.x, y: p.y, x0: p.x, y0: p.y, t: e.timeStamp, t0: e.timeStamp, speed: -1, sp: 0,
       pf: this.pressureFactor(e), moved: false, touch: e.pointerType === 'touch', breathing: false,
       water: 0, pts: [{ x: p.x, y: p.y, R: 20 }] };
+    // holding the breath button: a finger on the glass says where the breath goes (and moves it)
+    if (this.btnBreath && s.touch) s.breathing = true;
     this.strokes.set(e.pointerId, s);
     this.hooks.interacted();
     this.hooks.firstGesture?.();
@@ -88,12 +90,13 @@ export class Input {
     if (!s) return;
     const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     const evs = list.length ? list : [e];
+    // breathing: the finger now steers the breath instead of drawing
+    if (s.breathing) { s.x0 = p0.x; s.y0 = p0.y; return; }
     for (const ce of evs) {
       const p = this.pos(ce);
       // a touch only starts drawing once the finger has clearly moved (a still press may be a
-      // long-press breath); once it moves, any breath stops and normal drawing resumes
+      // long-press breath; once that has started, moving carries the breath along)
       if (s.touch && !s.moved && Math.hypot(p.x - s.x0, p.y - s.y0) < 8) continue;
-      s.breathing = false;
       const dx = p.x - s.x, dy = p.y - s.y;
       const dist = Math.hypot(dx, dy);
       if (dist < 0.75) continue;
@@ -125,7 +128,7 @@ export class Input {
     let press = null;
     const now = performance.now();
     for (const s of this.strokes.values()) {
-      if (s.touch && !s.moved && (s.breathing || now - s.t0 > 380)) { s.breathing = true; press = s; }
+      if (s.breathing || (s.touch && !s.moved && now - s.t0 > 380)) { s.breathing = true; press = s; }
     }
     const on = this.keyBreath || this.btnBreath || !!press;
     if (!on) { this.hold = 0; return null; }
@@ -133,7 +136,9 @@ export class Input {
     this.hold += dt;
     const base = Math.min(cssW, cssH) * 0.2 + 40;
     const R = base * (1 + 0.45 * Math.min(1, this.hold / 1.2));
-    const at = press ? { x: press.x0, y: press.y0 } : this.btnBreath ? { x: cssW / 2, y: cssH / 2 } : this.last;
+    // where: the finger that is breathing, else the pointer (the button alone breathes where you
+    // last touched the glass)
+    const at = press ? { x: press.x0, y: press.y0 } : this.last;
     return { x: at.x, y: at.y, R, amount: dt * 2.6 * Math.min(1, 0.6 + this.hold * 3), seed: this.breathSeed };
   }
 }

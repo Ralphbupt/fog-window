@@ -248,7 +248,7 @@ const hooks = {
   },
   touch() {
     btn.classList.add('show');
-    hint.textContent = '用手指在玻璃上画 · 长按或按住「呵气」呵气';
+    hint.textContent = '用手指在玻璃上画 · 长按呵气，按住不放可以挪动';
   },
   key(e) {
     const k = e.key.toLowerCase();
