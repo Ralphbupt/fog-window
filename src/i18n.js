@@ -42,6 +42,8 @@ const T = {
   'full': ['全屏', 'Fullscreen', '全画面'],
   'fullT': ['全屏 (F)', 'Fullscreen (F)', '全画面 (F)'],
   'fullExit': ['退出全屏', 'Exit fullscreen', '全画面を終了'],
+  'win.reset': ['复原', 'Refog', 'リセット'],
+  'win.resetT': ['让整块玻璃重新起雾 (R)', 'Fog the whole pane up again (R)', 'ガラス全体をまた曇らせる (R)'],
   'win.drop': ['松开，换成这张照片', 'Drop to put this photo outside', 'ドロップしてこの写真を窓の外に'],
   'win.own': ['你的照片', 'Your photo', 'あなたの写真'],
   'win.pick': ['＋<br>自己的照片', '＋<br>Your own photo', '＋<br>自分の写真'],
@@ -123,4 +125,41 @@ export function applyStatic(root = document) {
   document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : LANG;
   for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of root.querySelectorAll('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle);
+}
+
+// A small 中 / EN / 日 button in the top bar with a menu of the three; a choice is kept and the page
+// reloads in that language (a ?lang= in the address is dropped so the choice wins).
+const NAMES = { zh: '中文', en: 'English', ja: '日本語' };
+const SHORT = { zh: '中', en: 'EN', ja: '日' };
+export function langSwitch() {
+  const links = document.getElementById('links');
+  if (!links) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'lang';
+  btn.title = 'Language / 语言 / 言語';
+  btn.textContent = SHORT[LANG];
+  links.insertBefore(btn, links.querySelector('a[href*="github.com/Ralphbupt/fog-window"]:not([href*="issues"])') || null);
+  const menu = document.createElement('div');
+  menu.className = 'menu';
+  menu.id = 'langs';
+  menu.hidden = true;
+  menu.innerHTML = SUPPORTED.map((k) => `<button type="button" data-lang="${k}" class="${k === LANG ? 'on' : ''}" lang="${k}">${NAMES[k]}</button>`).join('');
+  document.body.appendChild(menu);
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    for (const m of document.querySelectorAll('.menu')) if (m !== menu) m.hidden = true;
+    menu.hidden = !menu.hidden;
+  });
+  document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && e.target !== btn) menu.hidden = true; });
+  menu.addEventListener('click', (e) => {
+    const k = e.target.dataset && e.target.dataset.lang;
+    if (!k) return;
+    menu.hidden = true;
+    if (k === LANG) return;
+    try { localStorage.setItem('lang', k); } catch (_) { /* private mode: the address carries it */ }
+    const u = new URL(location.href);
+    u.searchParams.set('lang', k);
+    location.replace(u);
+  });
 }

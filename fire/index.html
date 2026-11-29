@@ -41,6 +41,11 @@
   #links button.on { color: rgba(255, 214, 170, .95); border-color: rgba(255, 190, 130, .5); }
   #links button:disabled { opacity: .35; cursor: default; }
   /* fullscreen: controls and cursor fade away while nobody touches anything */
+  /* narrow phones: a tighter bar so every button fits */
+  @media (max-width: 440px) { #links { gap: 5px; } #links a, #links button { padding: 7px 8px; letter-spacing: .04em; } }
+  /* never break a label; if the bar is still too long it wraps onto a second row, right-aligned */
+  #links { flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 24px); row-gap: 6px; }
+  #links a, #links button { white-space: nowrap; }
   body.idle #links { opacity: 0; pointer-events: none; }
   body.idle canvas { cursor: none; }
   #links { transition: opacity .8s; }

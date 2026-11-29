@@ -6,9 +6,10 @@ import { Input } from './input.js';
 import { Crystals, AirSnow } from './snow.js';
 import { Logs } from '../fire/src/logs.js';
 import * as MyPhoto from './photo.js';
-import { LANG, t, applyStatic } from './i18n.js';
+import { LANG, t, applyStatic, langSwitch } from './i18n.js';
 
 applyStatic();
+langSwitch();
 document.title = LANG === 'en' ? 'Fog Window' : t('win.title') + ' · Fog Window';
 
 const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -712,6 +713,9 @@ function toggleFullscreen() {
     for (const ev of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(ev, wake, { passive: true });
   }
 }
+
+// ---- 复原: the whole pane fogs up again (same as R)
+document.getElementById('reset').addEventListener('click', () => { renderer?.refog(false); hooks.interacted(); });
 
 // ---- 分享: a picture of your window as it is now (your drawing, the fog, the view) with the photo's
 // credit and the address on it, shown in a small panel: share (where the system can), save, copy

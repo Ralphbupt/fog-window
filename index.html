@@ -36,6 +36,17 @@
     transition: background .3s, transform .3s;
   }
   #breath.show { display: block; }
+  /* 复原: fog the whole pane up again (R) */
+  #reset {
+    position: fixed; right: max(24px, calc(env(safe-area-inset-right) + 6px)); bottom: max(52px, calc(env(safe-area-inset-bottom) + 40px)); z-index: 3;
+    width: 48px; height: 48px; border-radius: 50%; padding: 0;
+    border: 1px solid rgba(255, 238, 222, .2); background: rgba(20, 16, 14, .18); color: rgba(255, 238, 222, .55);
+    font: 12px -apple-system, "PingFang SC", "Hiragino Sans", sans-serif; letter-spacing: .06em; cursor: pointer;
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); -webkit-tap-highlight-color: transparent; transition: background .2s, color .2s, opacity .6s;
+  }
+  #reset:hover { color: rgba(255, 238, 222, .92); background: rgba(20, 16, 14, .35); }
+  #breath.show ~ #reset { bottom: max(126px, calc(env(safe-area-inset-bottom) + 114px)); }
+  body.idle #reset { opacity: 0; pointer-events: none; }
   #breath.on { background: rgba(255, 238, 222, .16); transform: scale(1.06); }
   #credit {
     position: fixed; left: max(10px, env(safe-area-inset-left)); bottom: max(6px, env(safe-area-inset-bottom)); z-index: 4;
@@ -47,6 +58,8 @@
     position: fixed; right: max(12px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); z-index: 4;
     display: flex; gap: 8px;
   }
+  #links { flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 24px); row-gap: 6px; }
+  #links a, #links button { white-space: nowrap; }
   #links a, #links button {
     font: 12px/1 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; letter-spacing: .08em;
     color: rgba(255, 238, 222, .55); text-decoration: none; padding: 7px 11px; border-radius: 999px;
@@ -55,6 +68,8 @@
     transition: color .2s, background .2s, border-color .2s; cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
+  /* narrow phones: a tighter bar so every button fits */
+  @media (max-width: 440px) { #links { gap: 5px; } #links a, #links button { padding: 7px 8px; letter-spacing: .04em; } }
   #links button:disabled { opacity: .4; cursor: progress; }
   #links { transition: opacity .6s; }
   /* fullscreen: the buttons fade away while nobody moves */
@@ -153,6 +168,7 @@
 <canvas id="c"></canvas>
 <div id="hint" data-i18n="win.hint">用手指在玻璃上画 · 按住空格呵气，鼠标挪到哪呵到哪 · R 重新起雾</div>
 <button id="breath" type="button" data-i18n="win.breath">呵气</button>
+<button id="reset" type="button" data-i18n="win.reset" data-i18n-title="win.resetT" title="R">复原</button>
 <a id="credit" href="https://commons.wikimedia.org/wiki/File:CH.ZG.Zug_Landsgemeindeplatz_Restaurant_Platzm%C3%BChle_16x9%2BR_8192x4608.jpg" target="_blank" rel="noopener">Photo: Roy Egloff, CC BY-SA 4.0</a>
 <nav id="links">
   <button id="photo" type="button" data-i18n="win.views" data-i18n-title="win.viewsT" title="The view outside / 窗外的景色">换景</button>

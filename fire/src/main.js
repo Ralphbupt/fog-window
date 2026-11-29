@@ -10,9 +10,10 @@ import { Logs, WOODS } from './logs.js';
 import { Sparks } from './sparks.js';
 import { LogMeshes } from './mesh.js';
 import { FireAudio } from './audio.js';
-import { LANG, t, applyStatic } from '../../src/i18n.js';
+import { LANG, t, applyStatic, langSwitch } from '../../src/i18n.js';
 
 applyStatic();
+langSwitch();
 document.title = LANG === 'en' ? 'Fireplace' : t('fire.title') + ' · Fireplace';
 
 const Q = new URLSearchParams(location.search);
@@ -458,7 +459,7 @@ function applyStyle({ h, imgs }) {
 }
 function setupStyles() {
   const btn = document.getElementById('style'), menu = document.getElementById('styles');
-  const label = () => { btn.textContent = t('fire.style') + ' · ' + STYLES.find(([k]) => k === style)[1]; };
+  const label = () => { btn.textContent = innerWidth < 600 ? t('fire.style') : t('fire.style') + ' · ' + STYLES.find(([k]) => k === style)[1];   };   // phones: just the word
   menu.innerHTML = STYLES.map(([k, n]) => `<button type="button" data-style="${k}">${n}</button>`).join('');
   const mark = () => menu.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.style === style));
   label(); mark();
