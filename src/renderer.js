@@ -4,6 +4,13 @@ import {
 } from './gl.js';
 import * as S from './shaders.js';
 
+function half(u) {
+  const e = (u >> 10) & 31, m = u & 1023, sg = u & 32768 ? -1 : 1;
+  if (e === 0) return sg * m * 5.960464477539063e-8;
+  if (e === 31) return 0;
+  return sg * (1 + m / 1024) * Math.pow(2, e - 15);
+}
+
 const SEG_FLOATS = 16;
 
 // CPU-side queue of this frame's splats (strokes, drop trails, halos, breath).
@@ -216,15 +223,24 @@ export class Renderer {
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.fbo);
     const data = [];
-    for (let i = 0; i < 3; i++) {
+    let ok = true;
+    while (gl.getError() !== gl.NO_ERROR) { /* clear old errors */ }
+    for (let i = 0; i < 3 && ok; i++) {
       gl.readBuffer(gl.COLOR_ATTACHMENT0 + i);
       const a = new Float32Array(n * 4);
       gl.readPixels(0, 0, t.w, t.h, gl.RGBA, gl.FLOAT, a);
+      if (gl.getError() !== gl.NO_ERROR) {
+        // some phones only read half floats back
+        const h = new Uint16Array(n * 4);
+        gl.readPixels(0, 0, t.w, t.h, gl.RGBA, gl.HALF_FLOAT, h);
+        if (gl.getError() !== gl.NO_ERROR) ok = false;
+        else for (let k = 0; k < h.length; k++) a[k] = half(h[k]);
+      }
       data.push(a);
     }
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-    return { w: t.w, h: t.h, data };
+    return ok ? { w: t.w, h: t.h, data } : null;
   }
 
   // Put a saved state back (any size: it is resampled onto the current maps).

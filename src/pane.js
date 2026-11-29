@@ -15,6 +15,7 @@ async function gz(buf, how) {
 }
 
 export async function save(st, meta) {
+  if (!sane(st.data[1], 3)) return false;
   const n = st.w * st.h, q = new Uint16Array(n * CH.length), lo = [], hi = [];
   CH.forEach(([m, c], k) => {
     const a = st.data[m];
@@ -41,8 +42,16 @@ export async function load() {
       const a = data[m], mn = p.lo[k], sc = (p.hi[k] - mn) / 65535, o = k * n;
       for (let i = 0; i < n; i++) a[i * 4 + c] = mn + q[o + i] * sc;
     });
+    if (!sane(data[1], 3)) return null;
     return Object.assign({}, p, { data });
   } catch (_) { return null; }
+}
+
+// a real pane has humidity everywhere (0.42..1): a read-back that failed comes back as zeros or junk
+function sane(a, c) {
+  let sum = 0, n = 0;
+  for (let i = c; i < a.length; i += 4 * 97) { const v = a[i]; if (!(v >= 0 && v < 4)) return false; sum += v; n++; }
+  return n > 0 && sum / n > 0.25;
 }
 
 export const forget = () => kv.del(KEY);
