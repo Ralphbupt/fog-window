@@ -109,7 +109,7 @@ function adaptResolution(now) {
 function measure() {
   const cssW = Math.max(1, window.innerWidth), cssH = Math.max(1, window.innerHeight);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const cap = (MOBILE ? 1.1e6 : 1.9e6) * renderScale * renderScale;
+  const cap = (MOBILE ? 1.45e6 : 1.9e6) * renderScale * renderScale;   // a phone at 2x fits whole
   let W = cssW * dpr, H = cssH * dpr;
   if (W * H > cap) { const k = Math.sqrt(cap / (W * H)); W *= k; H *= k; }
   return { cssW, cssH, W: Math.round(W), H: Math.round(H) };
@@ -421,9 +421,13 @@ async function loadPhoto() {
   }
 }
 
+// which size of photo is sharp enough: what matters is how many photo pixels end up across the
+// screen. A phone held upright shows only a narrow slice of a landscape photo, so it needs the big one.
 function photoLong() {
-  const px = Math.max(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2);
-  return px > 1700 && !MOBILE ? 2560 : 1600;
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const w = innerWidth * dpr, a = innerWidth / innerHeight, PA = 1.5;
+  const need = a < PA ? w * PA / a : w;        // photo width that maps 1:1 onto the screen
+  return need > 1700 ? 2560 : 1600;
 }
 
 // ---- the view outside: the snowy square (baked), a few other photos (assets/views/), or your own.
