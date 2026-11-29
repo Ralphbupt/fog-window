@@ -7,6 +7,7 @@ import { Crystals, AirSnow } from './snow.js';
 import { Logs } from '../fire/src/logs.js';
 import * as MyPhoto from './photo.js';
 import * as Pane from './pane.js';
+import * as Account from './account.js';
 import { LANG, t, applyStatic, langSwitch } from './i18n.js';
 
 applyStatic();
@@ -47,11 +48,23 @@ let view = 0;
 let size = null;
 let seeded = false;
 let interacted = false;
-// your window as you left it last time (?new starts a fresh one)
-const paneP = new URLSearchParams(location.search).has('new') ? Promise.resolve(null) : Pane.load().catch(() => null);
+// your window as you left it last time (?new starts a fresh one): the one kept in this browser, or,
+// signed in, the cloud's when that is newer (left on another device)
+let photoP = null;
+const paneP = new URLSearchParams(location.search).has('new') ? Promise.resolve(null) : (async () => {
+  const local = await Pane.raw().catch(() => null);
+  let rec = local;
+  if (Account.signedIn()) {
+    const cloud = await Account.pullPane(local ? local.at : 0).catch((e) => { console.warn('cloud window', e); return null; });
+    if (cloud) { rec = cloud; Pane.keep(cloud); cloudView(cloud); }
+    else if (local && Account.cloudAt !== undefined && local.at > Account.cloudAt) Account.pushPane(local, true);
+  }
+  return rec ? Pane.unpack(rec) : null;
+})().catch(() => null);
 let pane;
 paneP.then((p) => { pane = p; });
 const bootT = performance.now();
+const PANE_WAIT = Account.signedIn() ? 6000 : 2500;   // the cloud's window may take a moment to arrive
 let paneDirty = false, paneBusy = false;
 const PANE_VIEW_KEY = 'fog-pane-view';
 const stat = { fps: 60, ms: 0, acc: 0, frames: 0, t0: performance.now() };
@@ -338,7 +351,7 @@ function loop(t) {
     time += dt;
     applySize(false);
     if (!seeded) {
-      if (pane === undefined && performance.now() - bootT < 2500) return;   // still reading your window
+      if (pane === undefined && performance.now() - bootT < PANE_WAIT) return;   // still reading your window
       let back = false;
       // your window from last time, unless the screen's shape has changed a lot (rotated, say)
       if (pane && Math.abs(Math.log((pane.cssW / pane.cssH) / (size.cssW / size.cssH))) < 0.2) {
@@ -524,7 +537,7 @@ async function useOwnPhoto(blob, keep) {
       // keep a resized copy, not the original file
       const small = await new Promise((r) => photo.toBlob(r, 'image/jpeg', 0.9));
       if (small) MyPhoto.saved.set(small);
-      say(t('win.ownSet'));
+      say(t(Account.signedIn() ? 'win.ownSetCloud' : 'win.ownSet'));
     }
   } catch (e) {
     console.warn('own photo failed', e);
@@ -672,7 +685,24 @@ async function startPhoto() {
     if (blob) return useOwnPhoto(blob, false);
     want = 'square';
   }
-  useView(want);
+  return useView(want);
+}
+// the window came from the cloud (kept on another device): its view and weather, once the first
+// photo is up
+async function cloudView(rec) {
+  try {
+    await photoP;
+    if (!rec.view) return;
+    try { localStorage.setItem(PANE_VIEW_KEY, JSON.stringify({ view: rec.view, weather: rec.weather })); } catch (_) { /* private mode */ }
+    if (rec.view === 'own') {
+      const blob = await Account.pullPhoto();
+      if (!blob) return;
+      await MyPhoto.saved.set(blob);
+      await useOwnPhoto(blob, false);
+    } else if (rec.view !== viewId && (rec.view === 'square' || views.some((v) => v.id === rec.view))) await useView(rec.view);
+    if (rec.weather) setWeather(viewId, rec.weather, true);
+    renderViewMenu();
+  } catch (e) { console.warn('cloud view', e); }
 }
 
 // Snow crystals are baked offline (bake/, Gravner-Griffeath model) into one atlas image.
@@ -727,7 +757,7 @@ try {
   window.addEventListener('pageshow', (e) => { if (e.persisted) loadHearth(); });
   window.addEventListener('storage', (e) => { if (e.key === FIRE_KEY) loadHearth(); });
   // start the downloads first: compiling the shaders takes a moment, the photo can arrive meanwhile
-  startPhoto();
+  photoP = startPhoto();
   loadCrystals();
   loadHearth();
   startGL();
@@ -780,8 +810,10 @@ async function keepPane() {
     const st = renderer.readState();
     const D = [];
     for (const d of drops.list) if (!d.dead) D.push(d.x, d.y, d.r, d.rc, d.seed, d.grow);
-    if (st && await Pane.save(st, { cssW: size.cssW, cssH: size.cssH, view: viewId, weather: scene.weather, drops: new Float32Array(D) })) {
+    const rec = st && await Pane.save(st, { cssW: size.cssW, cssH: size.cssH, view: viewId, weather: scene.weather, drops: new Float32Array(D) });
+    if (rec) {
       try { localStorage.setItem(PANE_VIEW_KEY, JSON.stringify({ view: viewId, weather: scene.weather })); } catch (_) { /* private mode */ }
+      Account.pushPane(rec, document.hidden);
     }
   } catch (e) {
     console.warn('pane not kept', e);
@@ -793,6 +825,23 @@ setInterval(keepPane, 12000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) keepPane(); });
 addEventListener('pagehide', keepPane);
 if (DEBUG) window.__keepPane = () => { paneDirty = true; return keepPane(); };
+
+// ---- 登录: signed in, your window goes with your Google account. Just signed in: a newer window kept
+// in the cloud (from another device) replaces this one (the page reloads into it); otherwise this one
+// goes up.
+Account.setup(async (what, cloudAt) => {
+  if (what === 'deleted') { say(t('acct.deleted'), 5000); return; }
+  const local = await Pane.raw().catch(() => null);
+  if (cloudAt && (!local || cloudAt > local.at)) {
+    say(t('acct.back'), 5000);
+    paneBusy = true;            // leaving: this pane must not be kept over the newer one
+    setTimeout(() => location.reload(), 900);
+    return;
+  }
+  say(t('acct.hello'), 5000);
+  if (local) Account.pushPane(local, true);
+  else if (interacted) { paneDirty = true; keepPane(); }
+});
 
 // ---- 复原 (and R): a clean pane again - even fog everywhere, no oily traces of what was drawn, the
 // runs and big drops gone (only a fresh scatter of small ones)

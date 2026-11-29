@@ -134,6 +134,14 @@
     font: 15px/1.5 -apple-system, "PingFang SC", sans-serif; letter-spacing: .14em; color: rgba(255, 238, 222, .8);
   }
   #drop.on { display: flex; }
+  /* 登录: the account button (your Google picture once signed in) and its menu */
+  #links button#acct.me { padding: 0; width: 28px; height: 28px; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; }
+  #acct img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #acctmenu { width: min(300px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px; gap: 6px; }
+  #acctmenu p { margin: 0 4px 6px; font: 12px/1.6 -apple-system, "PingFang SC", "Hiragino Sans", sans-serif; letter-spacing: .04em; color: rgba(255, 238, 222, .62); }
+  #acctmenu p.who { font-size: 14px; color: rgba(255, 238, 222, .92); }
+  #acctmenu .gbtn { min-height: 44px; display: flex; justify-content: center; color: rgba(255, 238, 222, .6); font: 12px -apple-system, sans-serif; }
+  #acctmenu button.del { color: rgba(255, 170, 150, .75); }
   #links a:hover, #links button:hover { color: rgba(255, 238, 222, .92); background: rgba(20, 16, 14, .35); border-color: rgba(255, 238, 222, .35); }
   #gl-error {
     position: fixed; inset: 0; margin: 0; padding: 24px; z-index: 10; display: none; overflow: auto;
@@ -201,7 +209,7 @@
   // python -m http.server sends no Cache-Control, so the browser may run stale modules after an
   // edit. Revalidate every module first (cheap 304s), then start.
   (function () {
-    var files = ['main', 'gl', 'renderer', 'shaders', 'scene', 'drops', 'input', 'snow', 'photo', 'pane', 'i18n', '../fire/src/logs'];
+    var files = ['main', 'gl', 'renderer', 'shaders', 'scene', 'drops', 'input', 'snow', 'photo', 'pane', 'account', 'i18n', '../fire/src/logs'];
     var go = function () { var s = document.createElement('script'); s.type = 'module'; s.src = 'src/main.js'; document.body.appendChild(s); };
     if (!window.fetch || location.protocol === 'file:') { go(); return; }
     Promise.all(files.map(function (f) { return fetch('src/' + f + '.js', { cache: 'no-cache' }).catch(function () {}); })).then(go, go);

@@ -58,15 +58,21 @@ function packOff(data, n) {
   });
 }
 
+// saves to this browser; resolves to the kept record (what src/account.js sends to the cloud), or null
 export async function save(st, meta) {
-  if (!sane(st.data[1], 3)) return false;
+  if (!sane(st.data[1], 3)) return null;
   const p = await packOff(st.data, st.w * st.h);
-  return kv.set(KEY, Object.assign({ v: 1, w: st.w, h: st.h, lo: p.lo, hi: p.hi, gz: p.gz, buf: p.buf, at: Date.now() }, meta));
+  const rec = Object.assign({ v: 1, w: st.w, h: st.h, lo: p.lo, hi: p.hi, gz: p.gz, buf: p.buf, at: Date.now() }, meta);
+  return (await kv.set(KEY, rec)) ? rec : null;
 }
 
-export async function load() {
+// the kept record as it is stored (packed), and unpacked into state maps ready for the GPU
+export async function raw() {
   const p = await kv.get(KEY);
-  if (!p || p.v !== 1) return null;
+  return p && p.v === 1 ? p : null;
+}
+export const keep = (rec) => kv.set(KEY, rec);
+export async function unpack(p) {
   try {
     const q = new Uint16Array(p.gz ? await gz(p.buf, 'd') : p.buf);
     const n = p.w * p.h;
@@ -79,6 +85,28 @@ export async function load() {
     if (!sane(data[1], 3)) return null;
     return Object.assign({}, p, { data });
   } catch (_) { return null; }
+}
+export async function load() {
+  const p = await raw();
+  return p ? unpack(p) : null;
+}
+
+// one record as bytes for the cloud: 4 bytes of length, the fields as JSON, then the packed maps
+export function encode(rec) {
+  const meta = Object.assign({}, rec, { buf: undefined, drops: Array.from(rec.drops || []) });
+  const j = new TextEncoder().encode(JSON.stringify(meta));
+  const out = new Uint8Array(4 + j.length + rec.buf.byteLength);
+  new DataView(out.buffer).setUint32(0, j.length, true);
+  out.set(j, 4);
+  out.set(new Uint8Array(rec.buf), 4 + j.length);
+  return out;
+}
+export function decode(ab) {
+  const n = new DataView(ab).getUint32(0, true);
+  const rec = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n)));
+  rec.buf = ab.slice(4 + n);
+  rec.drops = new Float32Array(rec.drops || []);
+  return rec.v === 1 && rec.w > 0 && rec.h > 0 ? rec : null;
 }
 
 // a real pane has humidity everywhere (0.42..1): a read-back that failed comes back as zeros or junk

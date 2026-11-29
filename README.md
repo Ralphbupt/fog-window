@@ -24,7 +24,7 @@ A fogged window on a snowy evening. Draw on the glass with your finger or mouse:
 
 你自己的照片：照片只在你的浏览器里处理和保存（IndexedDB），不会上传到任何地方；页面会像离线烘焙原图那样，自动找出路灯、亮着的窗户、天空和远近，让灯光透过雾晕开、近处随视角移动得多一些。
 
-你的窗户会留下来：画过的痕迹、雾、水珠和油痕，连同窗外的景色和天气，都存在你自己的浏览器里（IndexedDB，不上传），下次打开还是你离开时的样子。没画过的人每次打开都是一扇不一样的新窗户；`?new` 打开一扇新的（下次画过之后会替换旧的）。
+你的窗户会留下来：画过的痕迹、雾、水珠和油痕，连同窗外的景色和天气，都存在你自己的浏览器里（IndexedDB，不上传），下次打开还是你离开时的样子。想在手机和电脑上用同一扇窗户，可以用 Google 登录（右上角「登录」）：登录后，窗户和你自己的照片（如果它是窗外的景色）会存到 fog-api（`server/`，作者自己的服务器），换设备登录还是同一扇。服务器只存这两样，不存名字和邮箱；「删除云端数据」会全部删掉。不登录的话，一切仍只在你的浏览器里。没画过的人每次打开都是一扇不一样的新窗户；`?new` 打开一扇新的（下次画过之后会替换旧的）。
 
 界面有中文、English、日本語三种，按浏览器语言自动选，`?lang=zh|en|ja` 指定（会记住）。
 
@@ -39,7 +39,7 @@ python3 -m http.server 8000
 # open http://localhost:8000/
 ```
 
-部署（维护者）：`./deploy.sh` 会运行 `build.sh` 生成 `dist/`，再上传到 Cloudflare Pages。
+部署（维护者）：`./deploy.sh` 会运行 `build.sh` 生成 `dist/`，再上传到 Cloudflare Pages。登录和云端窗户的后端在 `server/`（零依赖 Node），用 `server/deploy.sh` 发布到服务器（systemd 服务 fog-api，经 Cloudflare Tunnel 对外为 fog-api.liko.page）。本地测试：`FOG_DEV=1 FOG_SECRET=<32+ 字符> FOG_ORIGINS=http://localhost:8123 node server/index.js`，再在页面控制台里 `__devSignIn()`。
 
 ## 怎么做的 / How it works
 
