@@ -708,42 +708,103 @@ function toggleFullscreen() {
   }
 }
 
-// ---- 分享: a picture of your window as it is now (your drawing, the fog, the view), with the photo's
-// credit and the address on it. Phones get the share sheet; elsewhere the picture is saved.
+// ---- 分享: a picture of your window as it is now (your drawing, the fog, the view) with the photo's
+// credit and the address on it, shown in a small panel: share (where the system can), save, copy
+// the picture, or copy a link that opens the same view and weather.
 let snapWanted = false;
 const shareBtn = document.getElementById('share');
+const box = document.getElementById('sharebox');
+const boxImg = box.querySelector('img');
+const flash = document.getElementById('flash');
+let shot = null;            // { blob, url, name }
 shareBtn.addEventListener('click', () => { snapWanted = true; });
+
+function shareLink() {
+  const u = new URL('https://fog.liko.page/');
+  if (viewId !== 'own') u.searchParams.set('view', viewId);
+  u.searchParams.set('weather', scene.weather);
+  return u.toString();
+}
 function snap() {
   const W = canvas.width, H = canvas.height;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const x = c.getContext('2d');
   x.drawImage(canvas, 0, 0);
+  // a soft band at the bottom so the words read on any view
   const k = W / size.cssW;
-  x.font = `${Math.round(11 * k)}px -apple-system, "Helvetica Neue", sans-serif`;
-  x.fillStyle = 'rgba(255, 238, 222, .55)';
+  const g = x.createLinearGradient(0, H - 46 * k, 0, H);
+  g.addColorStop(0, 'rgba(0,0,0,0)');
+  g.addColorStop(1, 'rgba(0,0,0,.45)');
+  x.fillStyle = g;
+  x.fillRect(0, H - 46 * k, W, 46 * k);
   x.textBaseline = 'bottom';
-  if (credit.style.display !== 'none') x.fillText(credit.textContent, 10 * k, H - 8 * k);
+  x.font = `${Math.round(11 * k)}px -apple-system, "Helvetica Neue", sans-serif`;
+  x.fillStyle = 'rgba(255, 238, 222, .6)';
+  if (credit.style.display !== 'none') x.fillText(credit.textContent, 12 * k, H - 10 * k);
   x.textAlign = 'right';
-  x.fillText('fog.liko.page', W - 10 * k, H - 8 * k);
-  c.toBlob(async (blob) => {
+  x.font = `${Math.round(13 * k)}px -apple-system, "PingFang SC", "Hiragino Sans", "Helvetica Neue", sans-serif`;
+  x.fillStyle = 'rgba(255, 238, 222, .85)';
+  x.fillText(`${t('win.title')} · fog.liko.page`, W - 12 * k, H - 10 * k);
+  flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on');
+  c.toBlob((blob) => {
     if (!blob) return;
-    const file = new File([blob], 'fog-window.jpg', { type: 'image/jpeg' });
-    try {
-      if (navigator.canShare && navigator.canShare({ files: [file] }) && MOBILE) {
-        await navigator.share({ files: [file], title: t('win.title'), url: 'https://fog.liko.page/' });
-        return;
-      }
-    } catch (e) {
-      if (e && e.name === 'AbortError') return;      // closed the share sheet
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'fog-window.jpg';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    say(t('win.saved'));
+    if (shot) URL.revokeObjectURL(shot.url);
+    const d = new Date(), p2 = (n) => String(n).padStart(2, '0');
+    shot = { blob, url: URL.createObjectURL(blob),
+      name: `fog-window-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}.jpg` };
+    boxImg.src = shot.url;
+    openBox();
   }, 'image/jpeg', 0.92);
 }
+function openBox() {
+  const file = new File([shot.blob], shot.name, { type: 'image/jpeg' });
+  box.querySelector('[data-act=share]').hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
+  box.querySelector('[data-act=copy]').hidden = !(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write);
+  box.querySelector('.note').textContent = viewId === 'own' ? t('sh.ownNote') : '';
+  box.hidden = false;
+}
+function closeBox() { box.hidden = true; }
+function done(msg, el) {
+  const b = el.closest('button');
+  const was = b.textContent;
+  b.textContent = msg;
+  b.classList.add('ok');
+  setTimeout(() => { b.textContent = was; b.classList.remove('ok'); }, 1600);
+}
+box.addEventListener('click', async (e) => {
+  if (e.target === box) return closeBox();
+  const b = e.target.closest('[data-act]');
+  if (!b || !shot) return;
+  const act = b.dataset.act;
+  try {
+    if (act === 'close') closeBox();
+    else if (act === 'share') {
+      const file = new File([shot.blob], shot.name, { type: 'image/jpeg' });
+      await navigator.share({ files: [file], text: t('sh.text') + ' ' + shareLink() });
+    } else if (act === 'save') {
+      const a = document.createElement('a');
+      a.href = shot.url;
+      a.download = shot.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      done(t('sh.savedOk'), b);
+    } else if (act === 'copy') {
+      // the clipboard takes PNG
+      const png = await new Promise((r) => { const i = new Image(); i.onload = () => {
+        const c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
+        c.getContext('2d').drawImage(i, 0, 0); c.toBlob(r, 'image/png'); }; i.src = shot.url; });
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      done(t('sh.copiedOk'), b);
+    } else if (act === 'link') {
+      await navigator.clipboard.writeText(shareLink());
+      done(t('sh.linkOk'), b);
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;      // closed the share sheet
+    console.warn('share', err);
+    if (act === 'link') prompt('', shareLink());
+  }
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !box.hidden) closeBox(); });

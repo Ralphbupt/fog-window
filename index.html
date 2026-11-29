@@ -91,6 +91,27 @@
   #views .wx button { padding: 7px 12px; border-radius: 999px; font-size: 12px; }
   #views .wx button.on { background: rgba(255, 238, 222, .12); }
   #views .wx button.on::after { content: none; }
+  #flash { position: fixed; inset: 0; z-index: 7; background: #fff; opacity: 0; pointer-events: none; }
+  #flash.on { animation: flash .5s ease-out; }
+  @keyframes flash { 0% { opacity: .55; } 100% { opacity: 0; } }
+  #sharebox { position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: rgba(8, 6, 5, .55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fadein .25s ease-out; }
+  #sharebox[hidden] { display: none; }
+  @keyframes fadein { from { opacity: 0; } }
+  #sharebox .card { position: relative; max-width: min(760px, 100%); padding: 12px; border-radius: 16px;
+    background: rgba(28, 22, 19, .92); border: 1px solid rgba(255, 238, 222, .14); box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
+  #sharebox img { display: block; max-width: 100%; max-height: 62vh; border-radius: 9px; }
+  #sharebox .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; justify-content: center; }
+  #sharebox .acts button, #sharebox .x {
+    font: 13px/1 -apple-system, "PingFang SC", "Hiragino Sans", "Helvetica Neue", sans-serif; letter-spacing: .08em;
+    color: rgba(255, 238, 222, .85); background: rgba(255, 238, 222, .08); border: 1px solid rgba(255, 238, 222, .16);
+    border-radius: 999px; padding: 10px 16px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background .2s, color .2s; }
+  #sharebox .acts button:hover { background: rgba(255, 238, 222, .16); color: #fff; }
+  #sharebox .acts button.ok { color: rgba(190, 240, 190, .95); }
+  #sharebox .acts button[hidden] { display: none; }
+  #sharebox .note { margin: 8px 0 0; text-align: center; font: 12px/1.4 -apple-system, "PingFang SC", sans-serif; color: rgba(255, 238, 222, .45); }
+  #sharebox .note:empty { display: none; }
+  #sharebox .x { position: absolute; top: -12px; right: -12px; width: 32px; height: 32px; padding: 0; font-size: 18px; background: rgba(40, 32, 28, .95); }
   #drop {
     position: fixed; inset: 14px; z-index: 6; display: none; pointer-events: none; border-radius: 18px;
     border: 1.5px dashed rgba(255, 238, 222, .45); background: rgba(20, 16, 14, .25);
@@ -143,6 +164,20 @@
 </nav>
 <input id="photo-file" type="file" accept="image/*" hidden>
 <div id="views" class="menu" hidden></div>
+<div id="flash"></div>
+<div id="sharebox" hidden>
+  <div class="card">
+    <img alt="">
+    <div class="acts">
+      <button type="button" data-act="share" data-i18n="sh.share">分享…</button>
+      <button type="button" data-act="save" data-i18n="sh.save">保存图片</button>
+      <button type="button" data-act="copy" data-i18n="sh.copy">复制图片</button>
+      <button type="button" data-act="link" data-i18n="sh.link">复制链接</button>
+    </div>
+    <p class="note"></p>
+    <button type="button" class="x" data-act="close" aria-label="close">×</button>
+  </div>
+</div>
 <div id="drop" data-i18n="win.drop">松开，换成这张照片</div>
 <pre id="gl-error"></pre>
 <div id="debug"></div>
