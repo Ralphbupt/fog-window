@@ -323,6 +323,7 @@ function loop(t) {
       gravity: world.gravity, domDir: scene.domDir,
       fire: fireLight(dt, time),
     });
+    if (snapWanted) { snapWanted = false; snap(); }   // read the frame just drawn, before it is gone
     ev.reset();
   } catch (e) {
     report(e);
@@ -676,4 +677,44 @@ function toggleFullscreen() {
     document.addEventListener('webkitfullscreenchange', changed);
     for (const ev of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(ev, wake, { passive: true });
   }
+}
+
+// ---- 分享: a picture of your window as it is now (your drawing, the fog, the view), with the photo's
+// credit and the address on it. Phones get the share sheet; elsewhere the picture is saved.
+let snapWanted = false;
+const shareBtn = document.getElementById('share');
+shareBtn.addEventListener('click', () => { snapWanted = true; });
+function snap() {
+  const W = canvas.width, H = canvas.height;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.drawImage(canvas, 0, 0);
+  const k = W / size.cssW;
+  x.font = `${Math.round(11 * k)}px -apple-system, "Helvetica Neue", sans-serif`;
+  x.fillStyle = 'rgba(255, 238, 222, .55)';
+  x.textBaseline = 'bottom';
+  if (credit.style.display !== 'none') x.fillText(credit.textContent, 10 * k, H - 8 * k);
+  x.textAlign = 'right';
+  x.fillText('fog.liko.page', W - 10 * k, H - 8 * k);
+  c.toBlob(async (blob) => {
+    if (!blob) return;
+    const file = new File([blob], 'fog-window.jpg', { type: 'image/jpeg' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] }) && MOBILE) {
+        await navigator.share({ files: [file], title: '雾窗', url: 'https://fog.liko.page/' });
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;      // closed the share sheet
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'fog-window.jpg';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    say('截图已保存 · 分享时带上 fog.liko.page');
+  }, 'image/jpeg', 0.92);
 }
