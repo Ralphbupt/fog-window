@@ -31,7 +31,7 @@ export function createContext(canvas) {
     powerPreference: 'high-performance',
   });
   if (!gl) {
-    throw new GLError('无法创建 WebGL2 上下文 (WebGL2 not available)',
+    throw new GLError('WebGL2 not available / 无法创建 WebGL2 上下文',
       'This piece needs WebGL2. Try a current Chrome, Safari 15+, Firefox or Edge.');
   }
   return gl;
@@ -46,7 +46,7 @@ export function enableFloatTargets(gl) {
   const linear = gl.getExtension('OES_texture_float_linear');
   gl.__float32State = !!(full && linear) && !forceHalf;
   if (!full && !half) {
-    throw new GLError('此设备不支持浮点渲染目标 (no float render targets)',
+    throw new GLError('No float render targets / 此设备不支持浮点渲染目标',
       'Neither EXT_color_buffer_float nor EXT_color_buffer_half_float is available, ' +
       'so the HDR pipeline cannot run on this GPU/browser.');
   }

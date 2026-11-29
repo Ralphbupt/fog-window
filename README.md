@@ -24,6 +24,8 @@ A fogged window on a snowy evening. Draw on the glass with your finger or mouse:
 
 你自己的照片：照片只在你的浏览器里处理和保存（IndexedDB），不会上传到任何地方；页面会像离线烘焙原图那样，自动找出路灯、亮着的窗户、天空和远近，让灯光透过雾晕开、近处随视角移动得多一些。
 
+界面有中文、English、日本語三种，按浏览器语言自动选，`?lang=zh|en|ja` 指定（会记住）。
+
 URL 参数：`?square`（忽略已换的照片，显示原景）、`?debug`（帧率、调试视图，按 0–9 切换）、`?mobile`（在桌面模拟手机画质）、`?half`（强制半精度纹理）。
 
 ## 本地运行 / Run locally

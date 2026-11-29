@@ -6,6 +6,10 @@ import { Input } from './input.js';
 import { Crystals, AirSnow } from './snow.js';
 import { Logs } from '../fire/src/logs.js';
 import * as MyPhoto from './photo.js';
+import { LANG, t, applyStatic } from './i18n.js';
+
+applyStatic();
+document.title = LANG === 'en' ? 'Fog Window' : t('win.title') + ' · Fog Window';
 
 const DEBUG = new URLSearchParams(location.search).has('debug');
 const MOBILE = new URLSearchParams(location.search).has('mobile') ||   // ?mobile forces the phone configuration
@@ -248,7 +252,7 @@ const hooks = {
   },
   touch() {
     btn.classList.add('show');
-    hint.textContent = '用手指在玻璃上画 · 长按呵气，按住不放可以挪动';
+    hint.textContent = t('win.hintTouch');
   },
   key(e) {
     const k = e.key.toLowerCase();
@@ -405,7 +409,7 @@ const viewMenu = document.getElementById('views');
 const photoFile = document.getElementById('photo-file');
 const credit = document.getElementById('credit');
 const VIEW_KEY = 'fog-view';
-const SQUARE = { id: 'square', name: '楚格广场', credit: credit.textContent, url: credit.href };
+const SQUARE = { id: 'square', name: t('v.square'), credit: credit.textContent, url: credit.href };
 let views = [SQUARE];
 let viewId = 'square';
 function say(text, ms = 4000) {
@@ -455,12 +459,12 @@ async function useOwnPhoto(blob, keep) {
       // keep a resized copy, not the original file
       const small = await new Promise((r) => photo.toBlob(r, 'image/jpeg', 0.9));
       if (small) MyPhoto.saved.set(small);
-      say('窗外换成了你的照片 · 照片只留在这台设备的浏览器里，不会上传');
+      say(t('win.ownSet'));
     }
   } catch (e) {
     console.warn('own photo failed', e);
     scene.undim();
-    if (keep) say('这张图片打不开，换一张试试');
+    if (keep) say(t('win.ownBad'));
     else useView('square');      // the kept photo is unreadable: back to the square
   } finally {
     photoBtn.disabled = false;
@@ -493,7 +497,7 @@ async function useView(id) {
 // ---- the weather outside goes with the view (snow, rain, or a dry evening); you can change it,
 // and the choice is kept per view
 const WEATHER_KEY = 'fog-weather';
-const WEATHERS = [['snow', '下雪'], ['rain', '下雨'], ['clear', '不下']];
+const WEATHERS = [['snow', t('wx.snow')], ['rain', t('wx.rain')], ['clear', t('wx.clear')]];
 function weatherFor(id) {
   const ok = (w) => WEATHERS.some((x) => x[0] === w);
   const q = new URLSearchParams(location.search).get('weather');     // ?weather=snow|rain|clear
@@ -524,9 +528,9 @@ async function renderViewMenu() {
   const w = scene.weather;
   viewMenu.innerHTML = '<div class="grid">'
     + views.map((v) => tile(v.id, v.name, `assets/views/${v.id}_thumb.webp`)).join('')
-    + (own ? tile('own', '你的照片', ownThumb) : '')
-    + '<button type="button" data-view="pick" class="pick">＋<br>自己的照片</button></div>'
-    + '<div class="wx"><b>窗外</b>' + WEATHERS.map(([k, n]) => `<button type="button" data-weather="${k}" class="${k === w ? 'on' : ''}">${n}</button>`).join('') + '</div>';
+    + (own ? tile('own', t('win.own'), ownThumb) : '')
+    + '<button type="button" data-view="pick" class="pick">' + t('win.pick') + '</button></div>'
+    + '<div class="wx"><b>' + t('win.outside') + '</b>' + WEATHERS.map(([k, n]) => `<button type="button" data-weather="${k}" class="${k === w ? 'on' : ''}">${n}</button>`).join('') + '</div>';
 }
 photoBtn.addEventListener('click', (e) => { e.stopPropagation(); viewMenu.hidden = !viewMenu.hidden; if (!viewMenu.hidden) renderViewMenu(); });
 document.addEventListener('pointerdown', (e) => { if (!viewMenu.hidden && !viewMenu.contains(e.target) && e.target !== photoBtn) viewMenu.hidden = true; });
@@ -570,7 +574,7 @@ photoFile.addEventListener('change', () => {
 async function startPhoto() {
   try {
     const list = await (await fetch('assets/views/views.json')).json();
-    views = [SQUARE, ...list];
+    views = [SQUARE, ...list.map((v) => Object.assign(v, { name: t('v.' + v.id) }))];
   } catch (_) { /* only the square */ }
   const Qs = new URLSearchParams(location.search);
   let want = Qs.has('square') ? 'square' : Qs.get('view');
@@ -670,7 +674,7 @@ function toggleFullscreen() {
     };
     const changed = () => {
       const on = !!fsEl();
-      fb.textContent = on ? '退出全屏' : '全屏';
+      fb.textContent = on ? t('fullExit') : t('full');
       wake();
     };
     document.addEventListener('fullscreenchange', changed);
@@ -702,7 +706,7 @@ function snap() {
     const file = new File([blob], 'fog-window.jpg', { type: 'image/jpeg' });
     try {
       if (navigator.canShare && navigator.canShare({ files: [file] }) && MOBILE) {
-        await navigator.share({ files: [file], title: '雾窗', url: 'https://fog.liko.page/' });
+        await navigator.share({ files: [file], title: t('win.title'), url: 'https://fog.liko.page/' });
         return;
       }
     } catch (e) {
@@ -715,6 +719,6 @@ function snap() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    say('截图已保存 · 分享时带上 fog.liko.page');
+    say(t('win.saved'));
   }, 'image/jpeg', 0.92);
 }

@@ -130,20 +130,20 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hint">用手指在玻璃上画 · 按住空格呵气，鼠标挪到哪呵到哪 · R 重新起雾</div>
-<button id="breath" type="button">呵气</button>
+<div id="hint" data-i18n="win.hint">用手指在玻璃上画 · 按住空格呵气，鼠标挪到哪呵到哪 · R 重新起雾</div>
+<button id="breath" type="button" data-i18n="win.breath">呵气</button>
 <a id="credit" href="https://commons.wikimedia.org/wiki/File:CH.ZG.Zug_Landsgemeindeplatz_Restaurant_Platzm%C3%BChle_16x9%2BR_8192x4608.jpg" target="_blank" rel="noopener">Photo: Roy Egloff, CC BY-SA 4.0</a>
 <nav id="links">
-  <button id="photo" type="button" title="The view outside / 窗外的景色">换景</button>
-  <button id="share" type="button" title="Save or share a picture of your window / 截图分享">分享</button>
-  <button id="full" type="button" title="Fullscreen / 全屏 (F)" hidden>全屏</button>
-  <a href="fire/" title="Fireplace / 壁炉">壁炉</a>
-  <a href="https://github.com/Ralphbupt/fog-window/issues/new" target="_blank" rel="noopener" title="Feedback / 反馈">反馈</a>
-  <a href="https://github.com/Ralphbupt/fog-window" target="_blank" rel="noopener" title="Source on GitHub / 源码，欢迎贡献">源码</a>
+  <button id="photo" type="button" data-i18n="win.views" data-i18n-title="win.viewsT" title="The view outside / 窗外的景色">换景</button>
+  <button id="share" type="button" data-i18n="win.share" data-i18n-title="win.shareT" title="Save or share a picture of your window / 截图分享">分享</button>
+  <button id="full" type="button" data-i18n="full" data-i18n-title="fullT" title="Fullscreen / 全屏 (F)" hidden>全屏</button>
+  <a href="fire/" data-i18n="win.fire" title="Fireplace / 壁炉">壁炉</a>
+  <a href="https://github.com/Ralphbupt/fog-window/issues/new" target="_blank" rel="noopener" data-i18n="feedback" title="Feedback / 反馈">反馈</a>
+  <a href="https://github.com/Ralphbupt/fog-window" target="_blank" rel="noopener" data-i18n="source" data-i18n-title="sourceT" title="Source on GitHub / 源码，欢迎贡献">源码</a>
 </nav>
 <input id="photo-file" type="file" accept="image/*" hidden>
 <div id="views" class="menu" hidden></div>
-<div id="drop">松开，换成这张照片</div>
+<div id="drop" data-i18n="win.drop">松开，换成这张照片</div>
 <pre id="gl-error"></pre>
 <div id="debug"></div>
 <script>

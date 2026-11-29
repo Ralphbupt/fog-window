@@ -10,6 +10,10 @@ import { Logs, WOODS } from './logs.js';
 import { Sparks } from './sparks.js';
 import { LogMeshes } from './mesh.js';
 import { FireAudio } from './audio.js';
+import { LANG, t, applyStatic } from '../../src/i18n.js';
+
+applyStatic();
+document.title = LANG === 'en' ? 'Fireplace' : t('fire.title') + ' · Fireplace';
 
 const Q = new URLSearchParams(location.search);
 const MOBILE = Q.has('mobile') || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900);
@@ -256,8 +260,7 @@ function addLog(fromBasket) {
   held = logs.hold(fromBasket === true ? BASKET.slice() : holdPos());
   if (!held) return;
   updateButtons();
-  const w = WOODS[held.wood];
-  hint.textContent = `${w.name}：${w.note} · 移到火上松手放下`;
+  hint.textContent = `${t('wood.' + held.wood)}${t('sep')}${t('wood.' + held.wood + 'N')} · ${t('fire.place')}`;
   hint.classList.remove('gone');
 }
 function dropHeld() {
@@ -286,7 +289,7 @@ let wasCold = false;
 function updateCold() {
   const cold = logs.cold(), btn = document.getElementById('light');
   btn.hidden = !(cold && logs.list.some((l) => !l.held));
-  if (cold && !wasCold && !held) { hint.textContent = '火灭了 · 从柴篮里拖几根木柴进来，再点火'; hint.classList.remove('gone'); }
+  if (cold && !wasCold && !held) { hint.textContent = t('fire.out'); hint.classList.remove('gone'); }
   if (!cold && wasCold) hint.classList.add('gone');
   wasCold = cold;
 }
@@ -426,7 +429,7 @@ function tick(now) {
 // ---------------------------------------------------------------- fireplace styles
 // Each style is its own Blender bake (bake/fire/scene.py --style=...) around the same firebox, so
 // the fire, logs and coals carry over unchanged when you switch.
-const STYLES = [['classic', '经典'], ['stone', '石砌'], ['marble', '大理石'], ['modern', '现代']];
+const STYLES = ['classic', 'stone', 'marble', 'modern'].map((k) => [k, t('st.' + k)]);
 const STYLE_KEY = 'fireplace-style';
 let style = (() => {
   const want = Q.get('style') || (() => { try { return localStorage.getItem(STYLE_KEY); } catch (_) { return null; } })();
@@ -455,7 +458,7 @@ function applyStyle({ h, imgs }) {
 }
 function setupStyles() {
   const btn = document.getElementById('style'), menu = document.getElementById('styles');
-  const label = () => { btn.textContent = '款式 · ' + STYLES.find(([k]) => k === style)[1]; };
+  const label = () => { btn.textContent = t('fire.style') + ' · ' + STYLES.find(([k]) => k === style)[1]; };
   menu.innerHTML = STYLES.map(([k, n]) => `<button type="button" data-style="${k}">${n}</button>`).join('');
   const mark = () => menu.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.style === style));
   label(); mark();
@@ -592,7 +595,7 @@ function setupFullscreen() {
   };
   const changed = () => {
     const on = !!fsEl();
-    btn.textContent = on ? '退出全屏' : '全屏';
+    btn.textContent = on ? t('fullExit') : t('full');
     btn.classList.toggle('on', on);
     wake();
   };
