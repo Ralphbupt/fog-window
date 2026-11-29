@@ -118,7 +118,8 @@ export class Drops {
   seed(W, H, ev) {
     this.list.length = 0;
     const rnd = Math.random;
-    const N = Math.round((W * H) / 2300);
+    // every visit is a different evening: how wet the glass is and where old trails ran
+    const N = Math.round((W * H) / 2300 * (0.6 + 0.8 * rnd()));
     for (let i = 0; i < N; i++) {
       const y = Math.pow(rnd(), 0.75) * H;
       const r = 0.55 + 5.2 * Math.pow(rnd(), 2.6) + (y / H) * 1.8 * Math.pow(rnd(), 2);
@@ -129,8 +130,8 @@ export class Drops {
       const d = this.add(rnd() * W, H * (0.68 + 0.3 * rnd()), 3 + 3.5 * rnd());
       if (d) d.rc = Math.max(d.rc, d.r * 1.15);
     }
-    this.oldTrail(W, H, ev, W * (0.2 + 0.2 * rnd()));
-    this.oldTrail(W, H, ev, W * (0.62 + 0.25 * rnd()));
+    const trails = Math.floor(rnd() * 4.5);           // 0..4
+    for (let i = 0; i < trails; i++) this.oldTrail(W, H, ev, W * ((i + 0.15 + 0.7 * rnd()) / trails));
   }
 
   oldTrail(W, H, ev, x0) {

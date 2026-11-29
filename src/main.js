@@ -264,22 +264,46 @@ const hooks = {
 };
 
 // ---- residue doodles left by someone earlier: invisible until the glass re-fogs
+// Someone was here before you: a doodle or two, invisible until the glass re-fogs over the oily
+// trace. Which ones, where, how big and how tilted changes every visit (sometimes there are none).
+// Shapes are polylines in a unit box (y down), or generators that return one.
+const DOODLES = [
+  () => Array.from({ length: 65 }, (_, i) => { const t = (i / 64) * Math.PI * 2;      // heart
+    return [16 * Math.sin(t) ** 3 / 17, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 17]; }),
+  () => Array.from({ length: 41 }, (_, i) => [i / 40 * 2 - 1, Math.sin(i * 0.35) * 0.18]),          // wavy line
+  () => Array.from({ length: 11 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI * 4 / 5;       // star
+    return [Math.cos(a), Math.sin(a)]; }),
+  () => [...Array.from({ length: 49 }, (_, i) => { const a = i / 48 * Math.PI * 2; return [Math.cos(a), Math.sin(a)]; }),  // smiley
+    null, [-0.35, -0.3], [-0.33, -0.2], null, [0.35, -0.3], [0.33, -0.2], null,
+    ...Array.from({ length: 13 }, (_, i) => { const a = 0.5 + i / 12 * (Math.PI - 1); return [Math.cos(a) * 0.55, Math.sin(a) * 0.55]; })],
+  () => [[-0.8, 0.9], [-0.8, -0.1], [0, -0.85], [0.8, -0.1], [0.8, 0.9], [-0.8, 0.9], null, [-0.2, 0.9], [-0.2, 0.35], [0.2, 0.35], [0.2, 0.9]],   // house
+  () => [...Array.from({ length: 33 }, (_, i) => { const a = i / 32 * Math.PI * 2; return [Math.cos(a) * 0.45, Math.sin(a) * 0.45]; }),   // sun
+    ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => { const a = k * Math.PI / 4; return [null, [Math.cos(a) * 0.65, Math.sin(a) * 0.65], [Math.cos(a), Math.sin(a)]]; })],
+  () => [[-1, -0.3], [-1, 0.6], null, [-1, 0.15], [-0.55, 0.15], null, [-0.55, -0.3], [-0.55, 0.6], null, [-0.15, -0.3], [-0.15, 0.6], null, [-0.15, -0.6], [-0.14, -0.52]],   // "hi"
+  () => [[-1, 0], [0.8, 0], null, [0.35, -0.4], [0.85, 0], [0.35, 0.4]],                            // arrow
+  () => [[-1, -0.33], [1, -0.33], null, [-1, 0.33], [1, 0.33], null, [-0.33, -1], [-0.33, 1], null, [0.33, -1], [0.33, 1]],   // noughts and crosses
+  () => [...Array.from({ length: 49 }, (_, i) => { const a = i / 48 * Math.PI * 2; return [Math.cos(a) * 0.3, Math.sin(a) * 0.3 - 0.55]; }), null,   // stick figure
+    [0, -0.25], [0, 0.45], null, [-0.5, 0], [0.5, 0], null, [-0.4, 1], [0, 0.45], [0.4, 1]],
+];
 function seedResidue(W, H) {
-  const cx = W * 0.73, cy = H * 0.3, s = Math.min(W, H) * 0.0085;
-  let px = null, py = null;
-  for (let i = 0; i <= 64; i++) {
-    const t = (i / 64) * Math.PI * 2;
-    const x = cx + s * 16 * Math.pow(Math.sin(t), 3);
-    const y = cy - s * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
-    if (px !== null) ev.segment(px, py, x, y, 12, 0, 0, 0, 0.9, 0, 0, 1);
-    px = x; py = y;
-  }
-  // a wavy line and a short tick, lower left
-  px = null;
-  for (let i = 0; i <= 40; i++) {
-    const x = W * 0.12 + i * W * 0.006, y = H * 0.62 + Math.sin(i * 0.35) * H * 0.025;
-    if (px !== null) ev.segment(px, py, x, y, 11, 0, 0, 0, 0.8, 0, 0, 1);
-    px = x; py = y;
+  const rnd = Math.random, S = Math.min(W, H);
+  const n = rnd() < 0.2 ? 0 : rnd() < 0.65 ? 1 : 2;
+  const order = DOODLES.map((_, i) => i).sort(() => rnd() - 0.5);
+  for (let k = 0; k < n; k++) {
+    const pts = DOODLES[order[k]]();
+    const sc = S * (0.06 + 0.07 * rnd());
+    // keep clear of the very middle, where the first wipe usually goes
+    const side = rnd() < 0.5 ? -1 : 1;
+    const cx = W * (0.5 + side * (0.18 + 0.25 * rnd())), cy = H * (0.2 + 0.5 * rnd());
+    const rot = (rnd() - 0.5) * 0.5, c = Math.cos(rot), s = Math.sin(rot);
+    const R = 9 + 4 * rnd();
+    let prev = null;
+    for (const p of pts) {
+      if (!p) { prev = null; continue; }
+      const x = cx + (p[0] * c - p[1] * s) * sc, y = cy + (p[0] * s + p[1] * c) * sc;
+      if (prev) ev.segment(prev[0], prev[1], x, y, R, 0, 0, 0, 0.85, 0, 0, 1);
+      prev = [x, y];
+    }
   }
 }
 
@@ -408,7 +432,7 @@ const photoBtn = document.getElementById('photo');
 const viewMenu = document.getElementById('views');
 const photoFile = document.getElementById('photo-file');
 const credit = document.getElementById('credit');
-const VIEW_KEY = 'fog-view';
+const VIEW_KEY = 'fog-view-picked';   // only a view you picked yourself is kept
 const SQUARE = { id: 'square', name: t('v.square'), credit: credit.textContent, url: credit.href };
 let views = [SQUARE];
 let viewId = 'square';
@@ -424,10 +448,10 @@ function setCredit(v) {
   credit.textContent = v.credit;
   credit.href = v.url;
 }
-function remember(id) {
+function remember(id, picked) {
   viewId = id;
   setWeather(id, weatherFor(id));
-  try { localStorage.setItem(VIEW_KEY, id); } catch (_) { /* private mode */ }
+  if (picked) try { localStorage.setItem(VIEW_KEY, id); } catch (_) { /* private mode */ }
   renderViewMenu();
 }
 async function showPhoto(blob, gen) {
@@ -454,7 +478,7 @@ async function useOwnPhoto(blob, keep) {
     const photo = await showPhoto(blob, gen);
     if (!photo) return;
     setCredit(null);
-    remember('own');
+    remember('own', true);
     if (keep) {
       // keep a resized copy, not the original file
       const small = await new Promise((r) => photo.toBlob(r, 'image/jpeg', 0.9));
@@ -470,12 +494,12 @@ async function useOwnPhoto(blob, keep) {
     photoBtn.disabled = false;
   }
 }
-async function useView(id) {
+async function useView(id, picked) {
   const v = views.find((x) => x.id === id) || SQUARE;
   dimForChange();
   if (v.id === 'square') {
     setCredit(SQUARE);
-    remember('square');
+    remember('square', picked);
     return loadPhoto();
   }
   const gen = ++photoGen;
@@ -485,7 +509,7 @@ async function useView(id) {
     if (!r.ok) throw new Error(v.id + ' ' + r.status);
     if (!(await showPhoto(await r.blob(), gen))) return;
     setCredit(v);
-    remember(v.id);
+    remember(v.id, picked);
   } catch (e) {
     console.warn('view failed', e);
     scene.undim();
@@ -547,7 +571,7 @@ viewMenu.addEventListener('click', async (e) => {
   viewMenu.hidden = true;
   if (id === 'pick') photoFile.click();
   else if (id === 'own') { const blob = await MyPhoto.saved.get(); if (blob) useOwnPhoto(blob, false); }
-  else if (id !== viewId) useView(id);
+  else if (id !== viewId) useView(id, true);
 });
 photoFile.addEventListener('change', () => {
   const f = photoFile.files && photoFile.files[0];
@@ -570,7 +594,7 @@ photoFile.addEventListener('change', () => {
     if (f) useOwnPhoto(f, true);
   });
 }
-// the view chosen on an earlier visit (?view=<id> picks one), else the snowy square
+// the view you picked on an earlier visit (?view=<id> picks one), else a different one each visit
 async function startPhoto() {
   try {
     const list = await (await fetch('assets/views/views.json')).json();
@@ -579,7 +603,8 @@ async function startPhoto() {
   const Qs = new URLSearchParams(location.search);
   let want = Qs.has('square') ? 'square' : Qs.get('view');
   if (!want) try { want = localStorage.getItem(VIEW_KEY); } catch (_) { /* no storage */ }
-  if (!want) want = (await MyPhoto.saved.get()) ? 'own' : 'square';     // chosen before views existed
+  if (!want && (await MyPhoto.saved.get())) want = 'own';     // chosen before views were kept this way
+  if (!want) want = views[Math.floor(Math.random() * views.length)].id;
   scene.setWeather(weatherFor(want));       // before the photo arrives, so nothing falls that shouldn't
   if (want === 'own') {
     const blob = await MyPhoto.saved.get();
