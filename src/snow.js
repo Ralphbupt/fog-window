@@ -15,6 +15,7 @@ export class Crystals {
     this.list = [];
     this.ready = [];               // atlas tiles whose crystal has finished growing
     this.next = 0.3;
+    this.sill = 1;                 // how much snow lies on the sill (follows the weather)
     this.nextSpeck = 0.5;
     this.max = 40;
     this.data = new Float32Array(this.max * 12);
@@ -75,13 +76,16 @@ export class Crystals {
 
   update(dt, W, H, scene, aspect) {
     const crystals = this.list.filter((c) => c.tile !== -1).length;
-    if (!this.opened && this.ready.length >= 2) {
+    // only snow lands on the pane; in rain or a dry evening what is there melts away by itself
+    const snowing = scene.wx === 'snow' && scene.weather === 'snow';
+    this.sill = scene.snow;
+    if (!this.opened && this.ready.length >= 2 && scene.wxSet) {
       // the opening frame already has a sprinkling on the glass, at different points of their life
-      for (let i = 0; i < 18; i++) this.spawnCrystal(W, H, 0.9 + rnd() * 10);
+      if (snowing) for (let i = 0; i < 18; i++) this.spawnCrystal(W, H, 0.9 + rnd() * 10);
       this.opened = true;
     }
     this.next -= dt;
-    if (this.next <= 0 && this.opened) {
+    if (this.next <= 0 && this.opened && snowing) {
       if (crystals < 24) this.spawnCrystal(W, H);
       this.next = (crystals < 15 ? 0.3 : 0.7) + rnd() * 0.6;
     }
@@ -91,12 +95,12 @@ export class Crystals {
       scene.gustStarted = false;
       this.gustThrows = 1 + (rnd() < 0.4 ? 1 : 0);      // at most one or two land during a gust
     }
-    if (Math.abs(G) > 0.25 && this.gustThrows > 0 && rnd() < dt * 0.8) {
+    if (snowing && Math.abs(G) > 0.25 && this.gustThrows > 0 && rnd() < dt * 0.8) {
       this.gustThrows--;
       this.spawnCrystal(W, H);
     }
     this.nextSpeck -= dt;
-    if (this.nextSpeck <= 0) {
+    if (this.nextSpeck <= 0 && snowing) {
       this.nextSpeck = 0.4 + rnd() * 0.8;
       this.make({ x: rnd() * W, y: rnd() * H * 0.85, R: 3 + rnd() * 5, tile: -1, tA: 0.5, sit: 0.4 + rnd() * 0.8,
         tM: 0.6, tB: 0.5, maxA: 0.35, slideMax: 0, drift: (rnd() - 0.5) * 20 });
@@ -179,6 +183,9 @@ export class AirSnow {
     const wake = scene.wake || 0;
     const inten = scene.intensity ?? 1;
     const aspect = W / H;
+    const snowK = scene.snow ?? 1, rainK = scene.rain ?? 0;
+    this.rain = rainK > 0;
+    if (!snowK && !rainK) { this.count = 0; this.nearCount = 0; return; }
     let n = 0, nn = 0;
     const d = this.data, dn = this.nearData;
     const write = (arr, k, x, y, r, a, col, fogBlur, vx, vy, seed, clearBlur) => {
@@ -187,7 +194,32 @@ export class AirSnow {
       arr[o + 4] = col[0]; arr[o + 5] = col[1]; arr[o + 6] = col[2]; arr[o + 7] = fogBlur;
       arr[o + 8] = vx; arr[o + 9] = vy; arr[o + 10] = seed; arr[o + 11] = clearBlur;
     };
+    // rain: the same particles as fast thin streaks, lit where they cross a lamp's light
+    const rainStep = (f, isNear) => {
+      const zn = isNear ? f.z / 0.08 : f.z;
+      const vy = (isNear ? 1500 - 500 * zn : 620 - 420 * zn) * (0.85 + 0.3 * f.f);
+      const vx = (gust * (isNear ? 60 : 20) + G * (isNear ? 300 : 90)) + Math.sin(f.ph) * 8;
+      f.v += (vy * dt) / H;
+      f.u += (vx * dt) / W;
+      if (f.v > 1.05) { f.v = -0.05 - rnd() * 0.1; f.u = rnd(); }
+      if (f.u > 1.05) f.u -= 1.1;
+      if (f.u < -0.05) f.u += 1.1;
+      const pk = isNear ? 1.6 : 1 - 0.85 * zn;
+      const x = (f.u + par[0] * pk) * W, y = (f.v + par[1] * pk) * H;
+      const r = isNear ? 0.7 + 0.5 * f.sz : 0.4 + 0.3 * f.sz * (1 - zn);
+      const L = scene.coneLight(x / W, y / H, aspect, 0.35);
+      const k = isNear ? 1 : 0.9 - 0.3 * zn;
+      // water is clear: it shows up by the lamplight it catches, and only faintly against the sky
+      const col = [(0.17 + L[0] * 0.6) * k, (0.19 + L[1] * 0.6) * k, (0.23 + L[2] * 0.6) * k];
+      const vis = Math.min(1, Math.max(0, (inten - (f.seed % 1)) * 6 + 0.5));
+      const a = (isNear ? 0.6 : 0.55 - 0.25 * zn) * vis * rainK;
+      const clearBlur = isNear ? 0.6 + 1.0 * zn : 0.2;
+      const fogBlur = 0.8 + 7 * zn;
+      write(d, n++, x, y, r, a, col, fogBlur, vx, vy, f.seed, clearBlur);
+      if (isNear) write(dn, nn++, x, y, r, a, col, fogBlur, vx, vy, f.seed, clearBlur);
+    };
     const step = (f, isNear) => {
+      if (rainK) return rainStep(f, isNear);
       const zn = isNear ? f.z / 0.08 : f.z;                       // 0..1 within its band
       // apparent speed: near flakes cross the view much faster than far ones
       // natural fall: bigger flakes fall a little slower; gusts tilt hard and speed up (near most)
@@ -218,14 +250,14 @@ export class AirSnow {
       ];
       // intensity ebbs and builds: a share of the flakes thins out
       const vis = Math.min(1, Math.max(0, (inten - (f.seed % 1)) * 6 + 0.5));
-      const a = (isNear ? 0.78 : 0.6 - 0.3 * zn) * (0.7 + 0.3 * tumble) * vis;
+      const a = (isNear ? 0.78 : 0.6 - 0.3 * zn) * (0.7 + 0.3 * tumble) * vis * snowK;
       const clearBlur = isNear ? 0.7 + 1.2 * zn : 0.35;           // near ones a touch soft (focus is on the glass)
       const fogBlur = 0.8 + 7 * zn;
       write(d, n++, x, y, r, a, col, fogBlur, vx, vy, f.seed, clearBlur);
       if (isNear) write(dn, nn++, x, y, r, a, col, fogBlur, vx, vy, f.seed, clearBlur);
     };
     // spindrift: during a gust some near flakes are lifted off the drifts in the lower corners
-    if (Math.abs(G) > 0.32 && rnd() < dt * 4) {
+    if (snowK && Math.abs(G) > 0.32 && rnd() < dt * 4) {
       const k = Math.floor(rnd() * this.near.length);
       const f = this.near[k];
       const left = G > 0;

@@ -358,7 +358,7 @@ export class Renderer {
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.fullscreen(t.cry, this.p.sill, { uPx: this.px, uIllum: t.hl.tex, uPar: f.par, uTime: f.time,
+    if (f.crystals.sill > 0.001) this.fullscreen(t.cry, this.p.sill, { uPx: this.px, uSill: f.crystals.sill, uIllum: t.hl.tex, uPar: f.par, uTime: f.time,
       uCssW: this.cssW, uGrow: f.crystals.grow, uDips: f.crystals.dipData,
       uShort: Math.min(1, Math.max(0.45, Math.min(this.cssW, this.cssH) / 760)) });
     if (f.crystals.count) {
@@ -378,14 +378,14 @@ export class Renderer {
     if (f.air.count) {
       this.bind(t.cry);
       this.airBatch.upload(f.air.data, f.air.count);
-      setUniforms(gl, this.p.air, { uCss: css, uFogLook: 0, uPx: this.px, uTumble: f.time });
+      setUniforms(gl, this.p.air, { uCss: css, uFogLook: 0, uPx: this.px, uTumble: f.time, uRain: f.air.rain ? 1 : 0 });
       this.airBatch.draw(f.air.count);
     }
     this.bind(t.nearF);
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (f.air.nearCount) {
       this.nearBatch.upload(f.air.nearData, f.air.nearCount);
-      setUniforms(gl, this.p.air, { uCss: css, uFogLook: 1, uPx: this.px * 0.5, uTumble: f.time });
+      setUniforms(gl, this.p.air, { uCss: css, uFogLook: 1, uPx: this.px * 0.5, uTumble: f.time, uRain: f.air.rain ? 1 : 0 });
       this.nearBatch.draw(f.air.nearCount);
     }
     gl.disable(gl.BLEND);

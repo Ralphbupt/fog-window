@@ -24,3 +24,35 @@ amsterdam_*.webp  Kattenburgergracht, Amsterdam
 cabin_*.webp  A cabin in Alaska
   Photo: Lisa Hupp / USFWS, public domain  https://creativecommons.org/publicdomain/mark/1.0/
   source: https://commons.wikimedia.org/wiki/File:Cozy_cabin_at_night_(51080375076).jpg
+
+shirakawago_*.webp  Shirakawa-go, Japan
+  Photo: Jordy Meow, CC BY-SA 3.0  https://creativecommons.org/licenses/by-sa/3.0
+  source: https://commons.wikimedia.org/wiki/File:Shirakawago.jpg
+
+quebec-park_*.webp  A park in Quebec City
+  Photo: Wilfredor, CC0  http://creativecommons.org/publicdomain/zero/1.0/deed.en
+  source: https://commons.wikimedia.org/wiki/File:Snow-covered_park_at_night_in_Quebec_City.jpg
+
+quebec-street_*.webp  A street in Quebec City
+  Photo: Wilfredor, CC0  http://creativecommons.org/publicdomain/zero/1.0/deed.en
+  source: https://commons.wikimedia.org/wiki/File:Snowy_street_at_night,_Quebec_City.jpg
+
+bergen_*.webp  Bergen, Norway, from Skansen
+  Photo: Svein Magne Tunli, CC BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0
+  source: https://commons.wikimedia.org/wiki/File:Bergen_winter_night_tunliweb.jpg
+
+riga_*.webp  House of the Blackheads, Riga
+  Photo: Guillaume Speurt, CC BY-SA 2.0  https://creativecommons.org/licenses/by-sa/2.0
+  source: https://commons.wikimedia.org/wiki/File:House_of_the_Blackheads_under_snow_(8532853830).jpg
+
+otaru_*.webp  Otaru Canal, Japan
+  Photo: 欅, CC BY-SA 3.0  https://creativecommons.org/licenses/by-sa/3.0
+  source: https://commons.wikimedia.org/wiki/File:Otaru_yukiakari_no_michi.jpg
+
+asakusa_*.webp  Nakamise-dōri, Asakusa, Tokyo
+  Photo: Maarten Heerlien, CC BY 2.0  https://creativecommons.org/licenses/by/2.0
+  source: https://commons.wikimedia.org/wiki/File:Nakamise-D%C5%8Dri,_Asakusa_on_a_rainy_evening_(9409049063).jpg
+
+annecy_*.webp  Passage de l'Île, Annecy
+  Photo: Karlheinz Klingbeil, CC BY 4.0  https://creativecommons.org/licenses/by/4.0
+  source: https://commons.wikimedia.org/wiki/File:Passage_de_l%27%C3%8Ele_(Annecy,_France)_at_blue_hour_-_April_2025.jpg

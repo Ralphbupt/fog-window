@@ -417,6 +417,7 @@ function setCredit(v) {
 }
 function remember(id) {
   viewId = id;
+  setWeather(id, weatherFor(id));
   try { localStorage.setItem(VIEW_KEY, id); } catch (_) { /* private mode */ }
   renderViewMenu();
 }
@@ -476,17 +477,55 @@ async function useView(id) {
     photoBtn.disabled = false;
   }
 }
+// ---- the weather outside goes with the view (snow, rain, or a dry evening); you can change it,
+// and the choice is kept per view
+const WEATHER_KEY = 'fog-weather';
+const WEATHERS = [['snow', '下雪'], ['rain', '下雨'], ['clear', '不下']];
+function weatherFor(id) {
+  const ok = (w) => WEATHERS.some((x) => x[0] === w);
+  const q = new URLSearchParams(location.search).get('weather');     // ?weather=snow|rain|clear
+  if (ok(q)) return q;
+  try {
+    const w = JSON.parse(localStorage.getItem(WEATHER_KEY) || '{}')[id];
+    if (ok(w)) return w;
+  } catch (_) { /* no storage */ }
+  return (views.find((v) => v.id === id) || {}).weather || 'snow';
+}
+function setWeather(id, w, keep) {
+  scene.setWeather(w);
+  if (!keep) return;
+  try {
+    const m = JSON.parse(localStorage.getItem(WEATHER_KEY) || '{}');
+    m[id] = w;
+    localStorage.setItem(WEATHER_KEY, JSON.stringify(m));
+  } catch (_) { /* private mode */ }
+}
+
+let ownThumb = null;
 async function renderViewMenu() {
   const own = await MyPhoto.saved.get();
-  const item = (id, name) => `<button type="button" data-view="${id}" class="${id === viewId ? 'on' : ''}">${name}</button>`;
-  viewMenu.innerHTML = views.map((v) => item(v.id, v.name)).join('')
-    + (own ? item('own', '你的照片') : '')
-    + '<button type="button" data-view="pick" class="pick">选一张自己的照片…</button>';
+  if (ownThumb) URL.revokeObjectURL(ownThumb);
+  ownThumb = own ? URL.createObjectURL(own) : null;
+  const tile = (id, name, src) => `<button type="button" data-view="${id}" class="${id === viewId ? 'on' : ''}" title="${name}">`
+    + `<img src="${src}" alt="" loading="lazy" decoding="async"><span>${name}</span></button>`;
+  const w = scene.weather;
+  viewMenu.innerHTML = '<div class="grid">'
+    + views.map((v) => tile(v.id, v.name, `assets/views/${v.id}_thumb.webp`)).join('')
+    + (own ? tile('own', '你的照片', ownThumb) : '')
+    + '<button type="button" data-view="pick" class="pick">＋<br>自己的照片</button></div>'
+    + '<div class="wx"><b>窗外</b>' + WEATHERS.map(([k, n]) => `<button type="button" data-weather="${k}" class="${k === w ? 'on' : ''}">${n}</button>`).join('') + '</div>';
 }
 photoBtn.addEventListener('click', (e) => { e.stopPropagation(); viewMenu.hidden = !viewMenu.hidden; if (!viewMenu.hidden) renderViewMenu(); });
 document.addEventListener('pointerdown', (e) => { if (!viewMenu.hidden && !viewMenu.contains(e.target) && e.target !== photoBtn) viewMenu.hidden = true; });
 viewMenu.addEventListener('click', async (e) => {
-  const id = e.target.dataset && e.target.dataset.view;
+  const wb = e.target.closest && e.target.closest('[data-weather]');
+  if (wb) {
+    setWeather(viewId, wb.dataset.weather, true);
+    for (const b of viewMenu.querySelectorAll('[data-weather]')) b.classList.toggle('on', b === wb);
+    return;
+  }
+  const el = e.target.closest && e.target.closest('[data-view]');
+  const id = el && el.dataset.view;
   if (!id) return;
   viewMenu.hidden = true;
   if (id === 'pick') photoFile.click();
@@ -524,6 +563,7 @@ async function startPhoto() {
   let want = Qs.has('square') ? 'square' : Qs.get('view');
   if (!want) try { want = localStorage.getItem(VIEW_KEY); } catch (_) { /* no storage */ }
   if (!want) want = (await MyPhoto.saved.get()) ? 'own' : 'square';     // chosen before views existed
+  scene.setWeather(weatherFor(want));       // before the photo arrives, so nothing falls that shouldn't
   if (want === 'own') {
     const blob = await MyPhoto.saved.get();
     if (blob) return useOwnPhoto(blob, false);

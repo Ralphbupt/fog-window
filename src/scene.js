@@ -17,7 +17,20 @@ export class Scene {
     this.aspect = 0;
     this.photoAspect = 16 / 9;
     this.focus = null;               // a visitor's own photo: frame around this point (photo uv)
+    // the weather: 'snow' | 'rain' | 'clear'. A change fades the old weather out, then the new in;
+    // `wx` is what is falling now and `wxLevel` (0..1) how much of it
+    this.weather = 'snow';
+    this.wx = 'snow';
+    this.wxLevel = 1;
   }
+
+  setWeather(w) {
+    this.weather = w;
+    if (!this.wxSet) { this.wx = w; this.wxLevel = w === 'clear' ? 0 : 1; this.wxSet = true; }   // first view: no fade
+  }
+  // how much snow / rain there is right now (0..1)
+  get snow() { return this.wx === 'snow' ? this.wxLevel : 0; }
+  get rain() { return this.wx === 'rain' ? this.wxLevel : 0; }
 
   setPhotoMeta(meta) {
     // the street lamps: compact clipped highlights above the ground line
@@ -56,6 +69,10 @@ export class Scene {
 
   update(dt, t, aspect) {
     this.frame(aspect);
+    if (this.wx !== this.weather) {
+      this.wxLevel -= dt / 1.5;
+      if (this.wxLevel <= 0) { this.wxLevel = 0; this.wx = this.weather; }
+    } else if (this.wx !== 'clear') this.wxLevel = Math.min(1, this.wxLevel + dt / 4);
     // gentle sway between gusts
     const sway = 0.06 * Math.sin(t * 0.09) + 0.025 * Math.sin(t * 0.31 + 1.0);   // a calm evening
     // gusts are rare, gentle events: every 45-120 s one builds over ~2 s, holds 2-4 s, dies over ~3 s

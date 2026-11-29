@@ -286,6 +286,7 @@ uniform float uTime;
 uniform float uCssW;
 uniform float uGrow;
 uniform float uShort;
+uniform float uSill;     // fades with the weather (no snow: no drifts)
 uniform vec4 uDips[4];
 out vec4 o;
 void main() {
@@ -317,7 +318,7 @@ void main() {
   float tw = pow(0.5 + 0.5 * sin(hs * 80.0 + dot(uPar, vec2(2500.0, 1800.0)) + uTime * 0.5), 18.0);
   col += (lampL * vec3(1.6, 1.3, 0.9) + vec3(0.5, 0.6, 0.8)) * step(0.975, hs) * tw * 2.0;
   col += vec3(0.16, 0.19, 0.28) * exp(-pow((edgeN - css.y) / 2.0, 2.0));
-  o = vec4(col * cov, cov);
+  o = vec4(col * cov, cov) * uSill;
 }`;
 
 
@@ -329,6 +330,7 @@ layout(location = 1) in vec4 aB;   // rgb, fog blur (css)
 layout(location = 2) in vec4 aC;   // vx, vy (css/s), seed, clear blur (css)
 uniform vec2 uCss;
 uniform float uFogLook;
+uniform float uRain;   // rain: a long thin streak (slower shutter, no cap), no tuft
 out vec2 vQ;
 flat out vec4 vA;
 flat out vec4 vB;
@@ -341,7 +343,7 @@ void main() {
   float sp = length(v);
   vec2 dir = sp > 1e-3 ? v / sp : vec2(0.0, 1.0);
   vec2 nrm = vec2(-dir.y, dir.x);
-  float streak = min(sp / 90.0, r * 2.5) * (1.0 - 0.7 * uFogLook);   // shutter ~1/90 s, capped: a short streak
+  float streak = (uRain > 0.5 ? sp / 45.0 : min(sp / 90.0, r * 2.5)) * (1.0 - 0.7 * uFogLook);   // shutter ~1/90 s, capped: a short streak
   vec2 q = QUAD[gl_VertexID % 6];
   vec2 c = q * vec2(rb * 1.3 + streak * 0.5, rb * 1.3);
   vec2 w = aA.xy + dir * c.x + nrm * c.y;
@@ -359,9 +361,21 @@ flat in vec4 vB;
 flat in vec3 vS;
 uniform float uPx;
 uniform float uTumble;
+uniform float uRain;
 out vec4 o;
 void main() {
   float r = vA.z, blur = vS.y, streak = vS.x, seed = vS.z;
+  if (uRain > 0.5) {
+    // a drop smeared by the shutter: a thin capsule, faint at its ends
+    float ax = max(abs(vQ.x) - streak * 0.5, 0.0);
+    float d = length(vec2(ax, vQ.y));
+    float soft = blur + 0.8 / uPx;
+    float cov = 1.0 - smoothstep(r - soft, r + soft, d);
+    float along = 1.0 - smoothstep(0.2, 0.5, abs(vQ.x) / max(streak + 2.0 * r, 1e-3));
+    float a = clamp(cov * vA.w * along * min(1.0, r / (r + blur) * 1.4), 0.0, 1.0);
+    o = vec4(vB.rgb * a, a);
+    return;
+  }
   // a capsule along the motion, irregular edge
   float ax = max(abs(vQ.x) - streak * 0.5, 0.0);
   vec2 q = vec2(ax, vQ.y);

@@ -160,6 +160,15 @@ export function analyse(photo) {
   lamps.length = 0;
   lamps.push(...kept);
 
+  // what to keep in frame when the screen crops the photo: where its lights are, pulled towards
+  // the middle (a single bright corner should not decide the framing)
+  let fw = 0, fx = 0, fy = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const b = boost[y * W + x];
+    fw += b; fx += b * x; fy += b * y;
+  }
+  const focus = fw > N * 0.002 ? [0.5 + 0.6 * (fx / fw / W - 0.5), 0.5 + 0.6 * (fy / fw / H - 0.5)] : [0.5, 0.5];
+
   const aux = x2.createImageData(W, H);
   const d = aux.data;
   for (let i = 0; i < N; i++) {
@@ -171,7 +180,7 @@ export function analyse(photo) {
   x2.putImageData(aux, 0, 0);
   return {
     aux: c,
-    meta: { custom: true, width: photo.width, height: photo.height, lamps: lamps.slice(0, 12), focus: [0.5, 0.5] },
+    meta: { custom: true, width: photo.width, height: photo.height, lamps: lamps.slice(0, 12), focus },
   };
 }
 
