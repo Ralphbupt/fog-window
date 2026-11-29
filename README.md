@@ -14,7 +14,7 @@ A fogged window on a snowy evening. Draw on the glass with your finger or mouse:
 |---|---|---|
 | 画 Draw | 鼠标拖动 | 手指划（支持多指） |
 | 呵气 Breathe | 按住空格 | 长按，或按住「呵气」按钮 |
-| 重新起雾 Re-fog | `R`（保留油痕）/ `C`（全部清除） | — |
+| 重新起雾 Re-fog | 「复原」，或 `R`（保留油痕）/ `C`（全部清除） | 「复原」 |
 | 重力 Gravity | — | 倾斜手机（iOS 需授权，需 HTTPS） |
 | 换景 Your view | 右上角「换景」，或把图片拖进窗口 | 「换景」选一张照片 |
 
@@ -24,9 +24,11 @@ A fogged window on a snowy evening. Draw on the glass with your finger or mouse:
 
 你自己的照片：照片只在你的浏览器里处理和保存（IndexedDB），不会上传到任何地方；页面会像离线烘焙原图那样，自动找出路灯、亮着的窗户、天空和远近，让灯光透过雾晕开、近处随视角移动得多一些。
 
+你的窗户会留下来：画过的痕迹、雾、水珠和油痕，连同窗外的景色和天气，都存在你自己的浏览器里（IndexedDB，不上传），下次打开还是你离开时的样子。没画过的人每次打开都是一扇不一样的新窗户；`?new` 打开一扇新的（下次画过之后会替换旧的）。
+
 界面有中文、English、日本語三种，按浏览器语言自动选，`?lang=zh|en|ja` 指定（会记住）。
 
-URL 参数：`?square`（忽略已换的照片，显示原景）、`?debug`（帧率、调试视图，按 0–9 切换）、`?mobile`（在桌面模拟手机画质）、`?half`（强制半精度纹理）。
+URL 参数：`?new`（新窗户）、`?square`（忽略已换的照片，显示原景）、`?debug`（帧率、调试视图，按 0–9 切换）、`?mobile`（在桌面模拟手机画质）、`?half`（强制半精度纹理）。
 
 ## 本地运行 / Run locally
 

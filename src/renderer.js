@@ -209,6 +209,38 @@ export class Renderer {
     this.stateReady = true;
   }
 
+  // The pane's state (fog, film, residue, streaks...) as three RGBA float arrays, bottom row first.
+  readState() {
+    if (!this.stateReady) return null;
+    const gl = this.gl, t = this.T.stateR, n = t.w * t.h;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.fbo);
+    const data = [];
+    for (let i = 0; i < 3; i++) {
+      gl.readBuffer(gl.COLOR_ATTACHMENT0 + i);
+      const a = new Float32Array(n * 4);
+      gl.readPixels(0, 0, t.w, t.h, gl.RGBA, gl.FLOAT, a);
+      data.push(a);
+    }
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    return { w: t.w, h: t.h, data };
+  }
+
+  // Put a saved state back (any size: it is resampled onto the current maps).
+  writeState(w, h, data) {
+    const gl = this.gl;
+    const tmp = createTarget(gl, w, h, { label: 'restore', internal: gl.RGBA16F }, 3);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    for (let i = 0; i < 3; i++) {
+      gl.bindTexture(gl.TEXTURE_2D, tmp.textures[i]);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.FLOAT, data[i]);
+    }
+    this.fullscreen(this.T.stateR, this.p.copy2, { uA: tmp.textures[0], uB: tmp.textures[1], uC: tmp.textures[2] });
+    deleteTarget(gl, tmp);
+    this.stateReady = true;
+  }
+
   refog(clearResidue) {
     const t = this.T;
     this.fullscreen(t.stateW, this.p.refog, {

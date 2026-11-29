@@ -6,6 +6,7 @@ import { Input } from './input.js';
 import { Crystals, AirSnow } from './snow.js';
 import { Logs } from '../fire/src/logs.js';
 import * as MyPhoto from './photo.js';
+import * as Pane from './pane.js';
 import { LANG, t, applyStatic, langSwitch } from './i18n.js';
 
 applyStatic();
@@ -46,6 +47,12 @@ let view = 0;
 let size = null;
 let seeded = false;
 let interacted = false;
+// your window as you left it last time (?new starts a fresh one)
+const paneP = new URLSearchParams(location.search).has('new') ? Promise.resolve(null) : Pane.load().catch(() => null);
+let pane;
+paneP.then((p) => { pane = p; });
+const bootT = performance.now();
+let paneDirty = false, paneBusy = false;
 const stat = { fps: 60, ms: 0, acc: 0, frames: 0, t0: performance.now() };
 
 // The fireplace (fire/) is in the same room, behind you. It keeps its state in this origin's
@@ -255,6 +262,7 @@ const hooks = {
   },
   firstGesture() { enableTilt(); },
   interacted() {
+    paneDirty = true;
     if (interacted) return;
     interacted = true;
     hint.classList.add('gone');
@@ -329,8 +337,27 @@ function loop(t) {
     time += dt;
     applySize(false);
     if (!seeded) {
-      drops.seed(size.cssW, size.cssH, ev);
-      seedResidue(size.cssW, size.cssH);
+      if (pane === undefined && performance.now() - bootT < 2500) return;   // still reading your window
+      let back = false;
+      // your window from last time, unless the screen's shape has changed a lot (rotated, say)
+      if (pane && Math.abs(Math.log((pane.cssW / pane.cssH) / (size.cssW / size.cssH))) < 0.2) {
+        try {
+          renderer.writeState(pane.w, pane.h, pane.data);
+          // the drops sitting on it (each keeps the clear spot it made in the fog)
+          const D = pane.drops || [], sx = size.cssW / pane.cssW, sy = size.cssH / pane.cssH;
+          drops.list.length = 0;
+          for (let i = 0; i + 5 < D.length; i += 6) {
+            const d = drops.add(D[i] * sx, D[i + 1] * sy, D[i + 2]);
+            if (d) { d.rc = D[i + 3]; d.seed = D[i + 4]; d.grow = D[i + 5]; }
+          }
+          back = true;
+        } catch (e) { console.warn('pane not restored', e); }
+      }
+      if (pane) pane.data = null;
+      if (!back) {
+        drops.seed(size.cssW, size.cssH, ev);
+        seedResidue(size.cssW, size.cssH);
+      }
       seeded = true;
     }
     const b = input.breath(dt, size.cssW, size.cssH);
@@ -462,6 +489,7 @@ function setCredit(v) {
 }
 function remember(id, picked) {
   viewId = id;
+  if (interacted) paneDirty = true;
   setWeather(id, weatherFor(id));
   if (picked) try { localStorage.setItem(VIEW_KEY, id); } catch (_) { /* private mode */ }
   renderViewMenu();
@@ -547,6 +575,7 @@ function weatherFor(id) {
 function setWeather(id, w, keep) {
   scene.setWeather(w);
   if (!keep) return;
+  if (interacted) paneDirty = true;
   try {
     const m = JSON.parse(localStorage.getItem(WEATHER_KEY) || '{}');
     m[id] = w;
@@ -614,6 +643,14 @@ async function startPhoto() {
   } catch (_) { /* only the square */ }
   const Qs = new URLSearchParams(location.search);
   let want = Qs.has('square') ? 'square' : Qs.get('view');
+  if (!want) {
+    // the view (and weather) your kept window had
+    const p = await paneP;
+    if (p && p.view && (p.view === 'square' || p.view === 'own' || views.some((v) => v.id === p.view))) {
+      want = p.view;
+      if (p.weather) setWeather(want, p.weather, true);
+    }
+  }
   if (!want) try { want = localStorage.getItem(VIEW_KEY); } catch (_) { /* no storage */ }
   if (!want && (await MyPhoto.saved.get())) want = 'own';     // chosen before views were kept this way
   if (!want) want = views[Math.floor(Math.random() * views.length)].id;
@@ -719,6 +756,28 @@ function toggleFullscreen() {
     for (const ev of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(ev, wake, { passive: true });
   }
 }
+
+// ---- keep your window: saved every so often while you use it, and when you leave the page
+async function keepPane() {
+  if (!paneDirty || paneBusy || !renderer || !seeded || gl.isContextLost()) return;
+  if (!document.hidden && input && input.strokes.size) return;    // not mid-stroke: try again next time
+  paneDirty = false;
+  paneBusy = true;
+  try {
+    const st = renderer.readState();
+    const D = [];
+    for (const d of drops.list) if (!d.dead) D.push(d.x, d.y, d.r, d.rc, d.seed, d.grow);
+    if (st) await Pane.save(st, { cssW: size.cssW, cssH: size.cssH, view: viewId, weather: scene.weather, drops: new Float32Array(D) });
+  } catch (e) {
+    console.warn('pane not kept', e);
+  } finally {
+    paneBusy = false;
+  }
+}
+setInterval(keepPane, 12000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepPane(); });
+addEventListener('pagehide', keepPane);
+if (DEBUG) window.__keepPane = () => { paneDirty = true; return keepPane(); };
 
 // ---- 复原: the whole pane fogs up again (same as R)
 document.getElementById('reset').addEventListener('click', () => { renderer?.refog(false); hooks.interacted(); });

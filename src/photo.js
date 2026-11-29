@@ -208,3 +208,10 @@ export const saved = {
   async set(blob) { try { await tx('readwrite', (s) => s.put(blob, 'custom')); } catch (_) { /* private mode */ } },
   async clear() { try { await tx('readwrite', (s) => s.delete('custom')); } catch (_) { /* nothing kept */ } },
 };
+
+// the same store also keeps your window as you left it (src/pane.js)
+export const kv = {
+  async get(k) { try { return await tx('readonly', (s) => s.get(k)); } catch (_) { return null; } },
+  async set(k, v) { try { await tx('readwrite', (s) => s.put(v, k)); return true; } catch (_) { return false; } },
+  async del(k) { try { await tx('readwrite', (s) => s.delete(k)); } catch (_) { /* nothing kept */ } },
+};
