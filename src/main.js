@@ -55,10 +55,16 @@ const FIRE_KEY = 'fireplace-state-v1';
 const NO_FIRE = new URLSearchParams(location.search).has('nofire');
 let hearth = null;
 const fireCol = [0, 0, 0];
+let hearthRaw;
 function loadHearth() {
   if (NO_FIRE) return;
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(FIRE_KEY) || 'null'); } catch (_) { /* no storage */ }
+  let raw = null, saved = null;
+  try { raw = localStorage.getItem(FIRE_KEY); } catch (_) { /* no storage */ }
+  // nothing changed at the fireplace: keep the fire we have (rebuilding it makes the room light jump,
+  // e.g. after the save sheet or a tab switch)
+  if (hearth && raw === hearthRaw) return;
+  hearthRaw = raw;
+  try { saved = JSON.parse(raw || 'null'); } catch (_) { /* bad data */ }
   try { hearth = new Logs({ saved }); } catch (_) { hearth = null; }
 }
 function fireLight(dt, t) {
@@ -725,6 +731,8 @@ const shareBtn = document.getElementById('share');
 const box = document.getElementById('sharebox');
 const boxImg = box.querySelector('img');
 const flash = document.getElementById('flash');
+// drop the class once it has played, or Safari can replay the flash when the page comes back
+flash.addEventListener('animationend', () => flash.classList.remove('on'));
 let shot = null;            // { blob, url, name }
 shareBtn.addEventListener('click', () => { snapWanted = true; });
 
