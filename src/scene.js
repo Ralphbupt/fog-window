@@ -31,12 +31,13 @@ export class Scene {
   get fade() { const k = this.fadeK; return k * k * (3 - 2 * k); }
   dim() { this.fadeTarget = 0; }
   undim() { this.fadeTarget = 1; }
-  // resolves once the outside is dark (or at once if the page is not being drawn)
+  // resolves once the outside is dark (or at once if it is not dimming, or the page is not drawn)
   dark() {
     return new Promise((res) => {
       const t0 = performance.now();
       const check = () => {
-        if (this.fadeK <= 0.001 || document.hidden || performance.now() - t0 > 1200) res();
+        // not dimming at all (the first photo of the visit): nothing to wait for
+        if (this.fadeTarget > 0 || this.fadeK <= 0.001 || document.hidden || performance.now() - t0 > 1200) res();
         else requestAnimationFrame(check);
       };
       check();

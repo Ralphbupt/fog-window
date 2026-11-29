@@ -19,5 +19,23 @@ cp LICENSE dist/
 # so a browser (or a CDN that caches longer than _headers asks) can never mix old and new files
 V=$(date +%s)
 perl -pi -e "s/((?:from|import)\s*\(?\s*'[^']+\.js)'/\$1?v=$V'/g" dist/src/*.js dist/fire/src/*.js
-perl -pi -e "s/s\.src = 'src\/main\.js'/s.src = 'src\/main.js?v=$V'/" dist/index.html dist/fire/index.html
+# The pages' revalidate-then-start loader is only for local editing (python -m http.server sends no
+# Cache-Control). Deployed, URLs are versioned, so start at once and fetch every module in parallel
+# (modulepreload) instead of one import level after another.
+python3 - "$V" dist/index.html dist/fire/index.html <<'PY'
+import re, sys
+v = sys.argv[1]
+for path in sys.argv[2:]:
+    s = open(path).read()
+    m = re.search(r"<script>\s*// python -m http\.server.*?</script>", s, re.S)
+    files = re.findall(r"'([^']+)'", re.search(r"var files = \[(.*?)\]", m.group(0)).group(1))
+    pre = '' if path.endswith('fire/index.html') else 'src/'
+    links = ''.join(f'<link rel="modulepreload" href="{pre}{f}.js?v={v}">\n' for f in files)
+    s = s[:m.start()] + f'<script type="module" src="src/main.js?v={v}"></script>' + s[m.end():]
+    if pre:   # the window also needs these before it can show anything
+        links += ''.join(f'<link rel="preload" href="{u}" as="fetch" crossorigin>\n' for u in
+                         ['assets/views/views.json', 'assets/crystals/manifest.json', 'assets/crystals/atlas.png'])
+    s = s.replace('</head>', links + '</head>', 1)
+    open(path, 'w').write(s)
+PY
 echo "dist/ ready: $(du -sh dist | cut -f1)"

@@ -1,6 +1,6 @@
 // Your window, kept: what you drew, the fog and the oily traces are saved in this browser (IndexedDB,
 // never uploaded) and come back on your next visit. The state maps are packed to 16 bits per channel
-// (each channel scaled to its own range) and gzipped; a phone's pane is a few hundred KB.
+// (each channel scaled to its own range) and gzipped, in a worker; a phone's pane is about 1-2 MB.
 import { kv } from './photo.js';
 
 const KEY = 'pane';
@@ -14,20 +14,54 @@ async function gz(buf, how) {
   return new Response(new Blob([buf]).stream().pipeThrough(S)).arrayBuffer();
 }
 
+// one channel of a state map into 16 bits, scaled to its own range (tight loops: this runs while
+// the page is live)
+function pack(a, c, q, o, n, lo, hi) {
+  let mn = Infinity, mx = -Infinity;
+  for (let i = 0, j = c; i < n; i++, j += 4) { const v = a[j]; if (v < mn) mn = v; if (v > mx) mx = v; }
+  if (!(mx > mn)) mx = mn + 1e-6;
+  lo.push(mn); hi.push(mx);
+  const sc = 65535 / (mx - mn);
+  for (let i = 0, j = c; i < n; i++, j += 4) q[o + i] = (a[j] - mn) * sc + 0.5;
+}
+
+function packAll(data, n) {
+  const q = new Uint16Array(n * CH.length), lo = [], hi = [];
+  for (let k = 0; k < CH.length; k++) pack(data[CH[k][0]], CH[k][1], q, k * n, n, lo, hi);
+  return { q, lo, hi };
+}
+
+// Packing and gzip run in a worker: compressing a few MB takes tens of ms, which would show as a
+// hitch in the snow. (Same code inline if a worker cannot be made.)
+let worker;
+function packer() {
+  if (worker !== undefined) return worker;
+  try {
+    const src = `const CH = ${JSON.stringify(CH)};\n${pack}\n${packAll}\n${gz}\n`
+      + 'onmessage = async (e) => { const { q, lo, hi } = packAll(e.data.data, e.data.n);'
+      + ' const z = await gz(q.buffer, "c"); const buf = z || q.buffer;'
+      + ' postMessage({ buf, gz: !!z, lo, hi }, [buf]); };';
+    worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  } catch (_) { worker = null; }
+  return worker;
+}
+function packOff(data, n) {
+  const w = packer();
+  if (!w) {
+    const { q, lo, hi } = packAll(data, n);
+    return gz(q.buffer, 'c').then((z) => ({ buf: z || q.buffer, gz: !!z, lo, hi }));
+  }
+  return new Promise((res, rej) => {
+    w.onmessage = (e) => res(e.data);
+    w.onerror = (e) => { worker = null; rej(e); };
+    w.postMessage({ data, n }, data.map((a) => a.buffer));
+  });
+}
+
 export async function save(st, meta) {
   if (!sane(st.data[1], 3)) return false;
-  const n = st.w * st.h, q = new Uint16Array(n * CH.length), lo = [], hi = [];
-  CH.forEach(([m, c], k) => {
-    const a = st.data[m];
-    let mn = Infinity, mx = -Infinity;
-    for (let i = c; i < a.length; i += 4) { const v = a[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
-    if (!(mx > mn)) mx = mn + 1e-6;
-    lo.push(mn); hi.push(mx);
-    const sc = 65535 / (mx - mn), o = k * n;
-    for (let i = 0; i < n; i++) q[o + i] = Math.round((a[i * 4 + c] - mn) * sc);
-  });
-  const z = await gz(q.buffer, 'c');
-  return kv.set(KEY, Object.assign({ v: 1, w: st.w, h: st.h, lo, hi, gz: !!z, buf: z || q.buffer, at: Date.now() }, meta));
+  const p = await packOff(st.data, st.w * st.h);
+  return kv.set(KEY, Object.assign({ v: 1, w: st.w, h: st.h, lo: p.lo, hi: p.hi, gz: p.gz, buf: p.buf, at: Date.now() }, meta));
 }
 
 export async function load() {

@@ -545,11 +545,20 @@ async function useView(id, picked) {
   const gen = ++photoGen;
   photoBtn.disabled = true;
   try {
-    const r = await fetch(`assets/views/${v.id}_${photoLong()}.webp`);
-    if (!r.ok) throw new Error(v.id + ' ' + r.status);
-    if (!(await showPhoto(await r.blob(), gen))) return;
+    // the 1600 px photo first (quick to arrive, and the analysis only needs that much), then, on
+    // screens that need it, the sharp one replaces just the picture
+    const big = photoLong();
+    const get = async (n) => { const r = await fetch(`assets/views/${v.id}_${n}.webp`); if (!r.ok) throw new Error(v.id + ' ' + r.status); return r.blob(); };
+    if (!(await showPhoto(await get(1600), gen))) return;
     setCredit(v);
     remember(v.id, picked);
+    const blob = big > 1600 && gen === photoGen ? await get(big).catch(() => null) : null;
+    if (blob && gen === photoGen) {
+      const full = await MyPhoto.decode(blob, big);
+      if (gen !== photoGen) return;
+      photoImgs.photo = full;
+      renderer?.uploadPhoto(full, 'photo');
+    }
   } catch (e) {
     console.warn('view failed', e);
     scene.undim();
@@ -714,10 +723,11 @@ try {
   // back from the fireplace page (bfcache), or it changed in another tab
   window.addEventListener('pageshow', (e) => { if (e.persisted) loadHearth(); });
   window.addEventListener('storage', (e) => { if (e.key === FIRE_KEY) loadHearth(); });
-  loadHearth();
-  startGL();
+  // start the downloads first: compiling the shaders takes a moment, the photo can arrive meanwhile
   startPhoto();
   loadCrystals();
+  loadHearth();
+  startGL();
 } catch (e) {
   report(e);
 }
