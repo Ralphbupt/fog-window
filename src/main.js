@@ -53,6 +53,7 @@ let pane;
 paneP.then((p) => { pane = p; });
 const bootT = performance.now();
 let paneDirty = false, paneBusy = false;
+const PANE_VIEW_KEY = 'fog-pane-view';
 const stat = { fps: 60, ms: 0, acc: 0, frames: 0, t0: performance.now() };
 
 // The fireplace (fire/) is in the same room, behind you. It keeps its state in this origin's
@@ -652,9 +653,11 @@ async function startPhoto() {
   } catch (_) { /* only the square */ }
   const Qs = new URLSearchParams(location.search);
   let want = Qs.has('square') ? 'square' : Qs.get('view');
-  if (!want) {
-    // the view (and weather) your kept window had
-    const p = await paneP;
+  if (!want && !Qs.has('new')) {
+    // the view (and weather) your kept window had (kept apart from the pane itself, so the photo
+    // can start downloading before the pane is unpacked)
+    let p = null;
+    try { p = JSON.parse(localStorage.getItem(PANE_VIEW_KEY) || 'null'); } catch (_) { /* no storage */ }
     if (p && p.view && (p.view === 'square' || p.view === 'own' || views.some((v) => v.id === p.view))) {
       want = p.view;
       if (p.weather) setWeather(want, p.weather, true);
@@ -777,7 +780,9 @@ async function keepPane() {
     const st = renderer.readState();
     const D = [];
     for (const d of drops.list) if (!d.dead) D.push(d.x, d.y, d.r, d.rc, d.seed, d.grow);
-    if (st) await Pane.save(st, { cssW: size.cssW, cssH: size.cssH, view: viewId, weather: scene.weather, drops: new Float32Array(D) });
+    if (st && await Pane.save(st, { cssW: size.cssW, cssH: size.cssH, view: viewId, weather: scene.weather, drops: new Float32Array(D) })) {
+      try { localStorage.setItem(PANE_VIEW_KEY, JSON.stringify({ view: viewId, weather: scene.weather })); } catch (_) { /* private mode */ }
+    }
   } catch (e) {
     console.warn('pane not kept', e);
   } finally {
