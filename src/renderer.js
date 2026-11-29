@@ -278,7 +278,7 @@ export class Renderer {
       this.fullscreen(tgt, this.p.bg, {
         uExtent: ext, uPar: f.par, uCones: sc.coneData, uAspect: this.aspect, uTime: f.time,
         uPhoto: this.photo, uAux: this.aux, uMap: sc.map, uHave: this.havePhoto ? 1 : 0,
-        uExposure: this.params.exposure, uBoost: this.params.photoBoost, uGust: sc.gustAmount || 0, uAmbient: this.params.ambient,
+        uExposure: this.params.exposure, uBoost: this.params.photoBoost, uGust: sc.gustAmount || 0, uAmbient: this.params.ambient, uFade: sc.fade ?? 1,
       });
     }
     gl.disable(gl.BLEND);

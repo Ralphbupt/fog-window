@@ -78,6 +78,7 @@ uniform float uExposure;
 uniform float uBoost;
 uniform float uGust;      // signed gust strength
 uniform float uAmbient;   // scale of the unlit photo (lights are boosted on top)
+uniform float uFade;      // 0..1: the outside dims out and back in when the view changes
 out vec4 o;
 // The world outside is a real photograph. Its LDR values are mapped back through the inverse of
 // our tone curve (so it looks like itself after tonemapping), then lamps and lit windows are
@@ -126,7 +127,7 @@ void main() {
     float g = exp(-2.5 * (dx / hw) * (dx / hw)) * exp(-max(dy, 0.0) / (0.3 * sc)) * smoothstep(0.0, 0.03 * sc, dy);
     hdr += vec3(1.0, 0.66, 0.36) * g * 0.06 * coneTex * uHave;
   }
-  o = vec4(hdr, 1.0);
+  o = vec4(hdr * uFade, 1.0);
 }`;
 
 
@@ -149,9 +150,11 @@ flat out vec4 vC0;
 flat out vec4 vC1;
 flat out vec4 vLight;
 void main() {
-  float ext = aC0.z * (1.3 + 1.7 * (1.0 - aC1.y)) + 4.0;
+  bool rain = aC2.a < -2.5;            // a raindrop: aC0.w is how far it is drawn out (running)
+  float ext = rain ? aC0.z * (1.2 + aC0.w) + 3.0 : aC0.z * (1.3 + 1.7 * (1.0 - aC1.y)) + 4.0;
   vec2 q = QUAD[gl_VertexID % 6] * ext;
-  float cr = cos(aC0.w), sr = sin(aC0.w);
+  float ang = rain ? 0.0 : aC0.w;
+  float cr = cos(ang), sr = sin(ang);
   vL = vec2(cr * q.x + sr * q.y, -sr * q.x + cr * q.y);
   vC0 = aC0; vC1 = aC1; vLight = aC2;
   vec2 w = aC0.xy + q;
@@ -248,6 +251,12 @@ void main() {
   // ---- water: a film spreads as melting starts, then the crystal hands over to a drop
   float filmK = smoothstep(0.05, 0.4, m) * (1.0 - smoothstep(0.85, 1.0, m));
   float Rb = clamp(R * 0.2, 1.0, 2.5) * (0.7 + 0.3 * dropK);   // a 2-5 px bead
+  if (tile < -2.5) {
+    // a raindrop: a bead of R px; a running one has a round head and a tail drawn out above it
+    Rb = R;
+    float st = rot;
+    r = length(vec2(p.x * (1.0 + 0.12 * (st - 1.0)), p.y < 0.0 ? p.y / (1.0 + 1.6 * (st - 1.0)) : p.y));
+  }
   float rfm = R * 0.8 * smoothstep(0.0, 0.5, m);
   float hFilm = filmK * 0.35 * (1.0 - smoothstep(rfm * 0.55, rfm, r));
   float dome = Rb * 0.55 * sqrt(max(0.0, 1.0 - (r / Rb) * (r / Rb)));

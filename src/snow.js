@@ -18,7 +18,9 @@ export class Crystals {
     this.sill = 1;                 // how much snow lies on the sill (follows the weather)
     this.nextSpeck = 0.5;
     this.max = 40;
-    this.data = new Float32Array(this.max * 12);
+    this.beads = [];               // rain on the outside of the pane (see rain())
+    this.maxBeads = 300;
+    this.data = new Float32Array((this.max + this.maxBeads) * 12);
     this.count = 0;
     this.lifeScale = 1;            // debug hook
     this.grow = 0.9;
@@ -131,6 +133,7 @@ export class Crystals {
       n++;
     }
     this.list = this.list.filter((c) => !c.dead);
+    n = this.rain(dt, W, H, scene, aspect, n);
     this.count = n;
 
     // drifts: visible from the start, filling up over a few minutes; now and then a little slides off
@@ -151,6 +154,109 @@ export class Crystals {
     for (let i = this.dips.length; i < 4; i++) this.dipData.set([0, 1, 0, 0], i * 4);
   }
 }
+
+// Rain on the outside of the pane. Drops hit and stay as beads; where they land on one another they
+// merge, and once a bead is heavy enough it runs down in fits and starts, sweeping up the beads in
+// its path and leaving a broken line of tiny ones behind. When the rain stops they dry up slowly.
+// Drawn by the crystal shader (tile -3): x, y, R, stretch | seed, 1, 1, alpha | light, -3.
+const RUN_R = 4.2;
+Crystals.prototype.rain = function rain(dt, W, H, scene, aspect, n) {
+  const B = this.beads, rainK = scene.rain || 0;
+  const vol = (r) => r * r * r, fromVol = (v) => Math.cbrt(v);
+  const add = (x, y, r) => {
+    // landing on a bead joins it
+    for (const b of B) {
+      if (b.dead || Math.hypot(b.x - x, b.y - y) > b.r + r) continue;
+      const v = vol(b.r) + vol(r);
+      b.x = (b.x * vol(b.r) + x * vol(r)) / v;
+      if (!b.run) b.y = (b.y * vol(b.r) + y * vol(r)) / v;
+      b.r = fromVol(v);
+      return b;
+    }
+    if (B.length >= this.maxBeads) {
+      // full: the smallest old still bead gives way
+      let k = -1;
+      for (let i = 0; i < B.length; i++) if (!B[i].run && (k < 0 || B[i].r < B[k].r)) k = i;
+      if (k >= 0) B.splice(k, 1);
+    }
+    const b = { x, y, r, seed: rnd() * 100, a: 0, run: false, vy: 0, stall: 0, trail: 0, stretch: 1 };
+    B.push(b);
+    return b;
+  };
+  // arriving at a rainy window: it has been raining a while already
+  if (rainK > 0.5 && !this.rainSeeded) {
+    this.rainSeeded = true;
+    for (let i = 0; i < 160; i++) add(rnd() * W, rnd() * H, rnd() < 0.15 ? 2 + rnd() * 1.8 : 0.6 + rnd() * 1.4).a = 1;
+  }
+  if (!rainK && !B.length) this.rainSeeded = false;
+  // hits: mostly fine drops, a few big ones
+  if (rainK > 0) {
+    let k = dt * 26 * rainK;
+    while (k > 0) {
+      if (rnd() < k) {
+        const big = rnd() < 0.12;
+        add(rnd() * W, rnd() * H, big ? 2.2 + rnd() * 1.6 : 0.7 + rnd() * 1.3);
+      }
+      k -= 1;
+    }
+  }
+  for (const b of B) {
+    if (b.dead) continue;
+    b.a = Math.min(1, b.a + dt / 0.08);
+    if (!rainK && !b.run) {                       // no rain: dry up over half a minute or so
+      b.r -= dt * (0.04 + 0.03 * (b.seed % 1));
+      if (b.r < 0.45) { b.dead = true; continue; }
+    }
+    // fine spray keeps landing on the bigger beads: they swell until they are heavy enough to run
+    if (rainK && !b.run && b.r > 2.4) b.r += dt * rainK * (0.03 + 0.06 * (b.seed % 1));
+    if (!b.run && b.r > RUN_R) { b.run = true; b.vy = 0; b.stall = 0.2; }
+    if (b.run) {
+      // fits and starts: a run, a pause where it snags, a run; bigger drops go faster
+      b.stall -= dt;
+      if (b.stall <= 0) {
+        b.vy += (60 + 30 * (b.r - RUN_R)) * dt * 6;
+        b.vy = Math.min(b.vy, 40 + 35 * (b.r - 3));
+        if (rnd() < dt * 1.2) { b.stall = 0.2 + rnd() * 0.9; b.vy = 0; }
+      }
+      const dy = b.vy * dt;
+      b.y += dy;
+      b.x += Math.sin(b.y * 0.05 + b.seed) * dy * 0.12;
+      b.stretch = 1 + Math.min(1.2, b.vy / 90);
+      // leaves a broken line of tiny beads, and gets lighter for it
+      b.trail += dy;
+      if (b.trail > 7 + rnd() * 8) {
+        b.trail = 0;
+        if (rnd() < 0.6 && B.length < this.maxBeads) {
+          const r = 0.6 + rnd() * 0.6;
+          B.push({ x: b.x + (rnd() - 0.5), y: b.y - b.r * 1.6, r, seed: rnd() * 100, a: 1, run: false, vy: 0, stall: 0, trail: 0, stretch: 1 });
+          b.r = fromVol(Math.max(vol(RUN_R * 0.8), vol(b.r) - vol(r)));
+        }
+      }
+      // sweeps up what is in its path
+      for (const o of B) {
+        if (o === b || o.dead || o.run) continue;
+        if (Math.abs(o.x - b.x) < b.r + o.r && o.y > b.y - b.r && o.y - b.y < b.r + o.r) {
+          b.r = fromVol(vol(b.r) + vol(o.r));
+          o.dead = true;
+        }
+      }
+      if (b.r < RUN_R * 0.85 && b.stall > 0) { b.run = false; b.stretch = 1; }   // too light: it stops
+      if (b.y > H + 20) b.dead = true;
+    }
+  }
+  this.beads = B.filter((b) => !b.dead);
+  const d = this.data;
+  for (const b of this.beads) {
+    if (n >= this.max + this.maxBeads) break;
+    const L = scene.glassLight(b.x / W, b.y / H, aspect);
+    const o = n * 12;
+    d[o] = b.x; d[o + 1] = b.y; d[o + 2] = b.r; d[o + 3] = b.stretch;
+    d[o + 4] = b.seed; d[o + 5] = 1; d[o + 6] = 1; d[o + 7] = b.a;
+    d[o + 8] = L[0]; d[o + 9] = L[1]; d[o + 10] = L[2]; d[o + 11] = -3;
+    n++;
+  }
+  return n;
+};
 
 // Falling snow in the air, in CSS px, drawn as matte white flecks (they reflect light, they are not
 // lights): far flakes over the street and a near-window band (0-40 cm outside the pane) that stays

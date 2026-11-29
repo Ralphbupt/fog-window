@@ -22,6 +22,25 @@ export class Scene {
     this.weather = 'snow';
     this.wx = 'snow';
     this.wxLevel = 1;
+    // changing the view: the outside dims out, the new photo goes in while it is dark, then it
+    // comes back up (smoothstepped in the shader input)
+    this.fadeK = 1;
+    this.fadeTarget = 1;
+  }
+
+  get fade() { const k = this.fadeK; return k * k * (3 - 2 * k); }
+  dim() { this.fadeTarget = 0; }
+  undim() { this.fadeTarget = 1; }
+  // resolves once the outside is dark (or at once if the page is not being drawn)
+  dark() {
+    return new Promise((res) => {
+      const t0 = performance.now();
+      const check = () => {
+        if (this.fadeK <= 0.001 || document.hidden || performance.now() - t0 > 1200) res();
+        else requestAnimationFrame(check);
+      };
+      check();
+    });
   }
 
   setWeather(w) {
@@ -69,6 +88,7 @@ export class Scene {
 
   update(dt, t, aspect) {
     this.frame(aspect);
+    this.fadeK = this.fadeTarget < this.fadeK ? Math.max(0, this.fadeK - dt / 0.35) : Math.min(1, this.fadeK + dt / 0.9);
     if (this.wx !== this.weather) {
       this.wxLevel -= dt / 1.5;
       if (this.wxLevel <= 0) { this.wxLevel = 0; this.wx = this.weather; }

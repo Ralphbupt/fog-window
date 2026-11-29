@@ -254,6 +254,7 @@ const hooks = {
     const k = e.key.toLowerCase();
     if (k === 'r') { renderer?.refog(false); hooks.interacted(); }
     else if (k === 'c') { renderer?.refog(true); hooks.interacted(); }
+    else if (k === 'f' && !e.metaKey && !e.ctrlKey) toggleFullscreen();
     else if (DEBUG && /^[0-9]$/.test(k)) view = +k;
   },
 };
@@ -370,12 +371,14 @@ async function loadPhoto() {
     const auxP = loadImage('assets/photo/aux_960.png');
     const prev = await loadImage('assets/photo/outside_640.jpg');
     const meta = await metaP, aux = await auxP;
+    await scene.dark();
     if (gen !== photoGen) return;
     photoImgs.photo = prev;
     photoImgs.aux = aux;
     scene.setPhotoMeta(meta);
     renderer?.uploadPhoto(prev, 'photo');
     renderer?.uploadPhoto(aux, 'aux');
+    scene.undim();
     log('preview + aux');
     // big screens get the 2560 px photo; phones and small windows the 1600 px one
     const full = await loadImage(photoLong() > 1700 ? 'assets/photo/outside_2560.webp' : 'assets/photo/outside_1600.webp');
@@ -385,6 +388,7 @@ async function loadPhoto() {
     log('full photo');
   } catch (e) {
     console.warn('photo not loaded', e);
+    scene.undim();
   }
 }
 
@@ -424,17 +428,22 @@ function remember(id) {
 async function showPhoto(blob, gen) {
   const photo = await MyPhoto.decode(blob, photoLong());
   const { aux, meta } = MyPhoto.analyse(photo);
+  await scene.dark();
   if (gen !== photoGen) return null;
   photoImgs.photo = photo;
   photoImgs.aux = aux;
   scene.setPhotoMeta(meta);
   renderer?.uploadPhoto(photo, 'photo');
   renderer?.uploadPhoto(aux, 'aux');
+  scene.undim();
   if (DEBUG) console.log('[photo]', photo.width, photo.height, meta.lamps.length, 'lamps');
   return photo;
 }
+// the outside dims while the next photo loads (not on the very first one)
+function dimForChange() { if (photoImgs.photo) scene.dim(); }
 async function useOwnPhoto(blob, keep) {
   const gen = ++photoGen;
+  dimForChange();
   photoBtn.disabled = true;
   try {
     const photo = await showPhoto(blob, gen);
@@ -449,6 +458,7 @@ async function useOwnPhoto(blob, keep) {
     }
   } catch (e) {
     console.warn('own photo failed', e);
+    scene.undim();
     if (keep) say('这张图片打不开，换一张试试');
     else useView('square');      // the kept photo is unreadable: back to the square
   } finally {
@@ -457,6 +467,7 @@ async function useOwnPhoto(blob, keep) {
 }
 async function useView(id) {
   const v = views.find((x) => x.id === id) || SQUARE;
+  dimForChange();
   if (v.id === 'square') {
     setCredit(SQUARE);
     remember('square');
@@ -472,6 +483,7 @@ async function useView(id) {
     remember(v.id);
   } catch (e) {
     console.warn('view failed', e);
+    scene.undim();
     if (gen === photoGen) useView('square');
   } finally {
     photoBtn.disabled = false;
@@ -629,4 +641,39 @@ try {
   loadCrystals();
 } catch (e) {
   report(e);
+}
+
+// Fullscreen: the page becomes the window. In fullscreen the buttons fade out after a few quiet
+// seconds and come back on any movement (the cursor stays: you draw with it). iPhone Safari has no
+// element fullscreen, so the button stays hidden there (adding to the home screen does the same).
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+function toggleFullscreen() {
+  const d = document.documentElement;
+  if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else {
+    const req = d.requestFullscreen || d.webkitRequestFullscreen;
+    if (req) Promise.resolve(req.call(d, { navigationUI: 'hide' })).catch(() => {});
+  }
+}
+{
+  const fb = document.getElementById('full');
+  const d = document.documentElement;
+  if (d.requestFullscreen || d.webkitRequestFullscreen) {
+    fb.hidden = false;
+    fb.addEventListener('click', toggleFullscreen);
+    let timer = 0;
+    const wake = () => {
+      document.body.classList.remove('idle');
+      clearTimeout(timer);
+      if (fsEl() && viewMenu.hidden) timer = setTimeout(() => { if (viewMenu.hidden) document.body.classList.add('idle'); }, 2500);
+    };
+    const changed = () => {
+      const on = !!fsEl();
+      fb.textContent = on ? '退出全屏' : '全屏';
+      wake();
+    };
+    document.addEventListener('fullscreenchange', changed);
+    document.addEventListener('webkitfullscreenchange', changed);
+    for (const ev of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(ev, wake, { passive: true });
+  }
 }
