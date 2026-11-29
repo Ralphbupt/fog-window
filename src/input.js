@@ -121,19 +121,19 @@ export class Input {
 
   // Returns the breath splat for this frame, or null.
   breath(dt, cssW, cssH) {
-    // long press (~0.6 s) without moving breathes at that spot
+    // long press (~0.4 s) without moving breathes at that spot
     let press = null;
     const now = performance.now();
     for (const s of this.strokes.values()) {
-      if (s.touch && !s.moved && (s.breathing || now - s.t0 > 600)) { s.breathing = true; press = s; }
+      if (s.touch && !s.moved && (s.breathing || now - s.t0 > 380)) { s.breathing = true; press = s; }
     }
     const on = this.keyBreath || this.btnBreath || !!press;
     if (!on) { this.hold = 0; return null; }
     if (this.hold === 0) this.breathSeed = Math.random() * 100;
     this.hold += dt;
     const base = Math.min(cssW, cssH) * 0.2 + 40;
-    const R = base * (1 + 0.45 * Math.min(1, this.hold / 2.5));
+    const R = base * (1 + 0.45 * Math.min(1, this.hold / 1.2));
     const at = press ? { x: press.x0, y: press.y0 } : this.btnBreath ? { x: cssW / 2, y: cssH / 2 } : this.last;
-    return { x: at.x, y: at.y, R, amount: dt * 1.1 * Math.min(1, 0.4 + this.hold * 1.5), seed: this.breathSeed };
+    return { x: at.x, y: at.y, R, amount: dt * 2.6 * Math.min(1, 0.6 + this.hold * 3), seed: this.breathSeed };
   }
 }
