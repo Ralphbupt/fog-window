@@ -108,8 +108,10 @@ function adaptResolution(now) {
 
 function measure() {
   const cssW = Math.max(1, window.innerWidth), cssH = Math.max(1, window.innerHeight);
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const cap = (MOBILE ? 1.45e6 : 1.9e6) * renderScale * renderScale;   // a phone at 2x fits whole
+  // 3x phone screens (iPhone Pro / Max) render at up to ~2.5x; the frame-rate check lowers it if needed
+  const hi = MOBILE && (window.devicePixelRatio || 1) >= 2.9;
+  const dpr = Math.min(window.devicePixelRatio || 1, hi ? 3 : 2);
+  const cap = (hi ? 2.4e6 : MOBILE ? 1.45e6 : 1.9e6) * renderScale * renderScale;
   let W = cssW * dpr, H = cssH * dpr;
   if (W * H > cap) { const k = Math.sqrt(cap / (W * H)); W *= k; H *= k; }
   return { cssW, cssH, W: Math.round(W), H: Math.round(H) };
@@ -410,7 +412,7 @@ async function loadPhoto() {
     scene.undim();
     log('preview + aux');
     // big screens get the 2560 px photo; phones and small windows the 1600 px one
-    const full = await loadImage(photoLong() > 1700 ? 'assets/photo/outside_2560.webp' : 'assets/photo/outside_1600.webp');
+    const full = await loadImage(`assets/photo/outside_${photoLong()}.webp`);
     if (gen !== photoGen) return;
     photoImgs.photo = full;
     renderer?.uploadPhoto(full, 'photo');
@@ -424,10 +426,9 @@ async function loadPhoto() {
 // which size of photo is sharp enough: what matters is how many photo pixels end up across the
 // screen. A phone held upright shows only a narrow slice of a landscape photo, so it needs the big one.
 function photoLong() {
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  const w = innerWidth * dpr, a = innerWidth / innerHeight, PA = 1.5;
-  const need = a < PA ? w * PA / a : w;        // photo width that maps 1:1 onto the screen
-  return need > 1700 ? 2560 : 1600;
+  const w = measure().W, a = innerWidth / innerHeight, PA = 1.5;
+  const need = a < PA ? w * PA / a : w;        // photo width that maps 1:1 onto the canvas
+  return need > 2900 ? 3840 : need > 1700 ? 2560 : 1600;
 }
 
 // ---- the view outside: the snowy square (baked), a few other photos (assets/views/), or your own.
