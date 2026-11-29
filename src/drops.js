@@ -114,7 +114,7 @@ export class Drops {
     return d;
   }
 
-  // Initial, already-lived-in glass.
+  // Initial, already-lived-in glass (without ev: just the drops, no old trails running through the fog)
   seed(W, H, ev) {
     this.list.length = 0;
     const rnd = Math.random;
@@ -130,7 +130,7 @@ export class Drops {
       const d = this.add(rnd() * W, H * (0.68 + 0.3 * rnd()), 3 + 3.5 * rnd());
       if (d) d.rc = Math.max(d.rc, d.r * 1.15);
     }
-    const trails = Math.floor(rnd() * 4.5);           // 0..4
+    const trails = ev ? Math.floor(rnd() * 4.5) : 0;  // 0..4
     for (let i = 0; i < trails; i++) this.oldTrail(W, H, ev, W * ((i + 0.15 + 0.7 * rnd()) / trails));
   }
 

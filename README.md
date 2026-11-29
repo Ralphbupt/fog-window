@@ -14,7 +14,7 @@ A fogged window on a snowy evening. Draw on the glass with your finger or mouse:
 |---|---|---|
 | 画 Draw | 鼠标拖动 | 手指划（支持多指） |
 | 呵气 Breathe | 按住空格 | 长按，或按住「呵气」按钮 |
-| 重新起雾 Re-fog | 「复原」，或 `R`（保留油痕）/ `C`（全部清除） | 「复原」 |
+| 重新起雾 Re-fog | 「复原」或 `R`：整块玻璃重新均匀起雾，画过的油痕、水痕和大水珠都清掉 | 「复原」 |
 | 重力 Gravity | — | 倾斜手机（iOS 需授权，需 HTTPS） |
 | 换景 Your view | 右上角「换景」，或把图片拖进窗口 | 「换景」选一张照片 |
 

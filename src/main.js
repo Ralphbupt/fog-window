@@ -274,7 +274,7 @@ const hooks = {
   },
   key(e) {
     const k = e.key.toLowerCase();
-    if (k === 'r') { renderer?.refog(false); hooks.interacted(); }
+    if (k === 'r') refogAll();
     else if (k === 'c') { renderer?.refog(true); hooks.interacted(); }
     else if (k === 'f' && !e.metaKey && !e.ctrlKey) toggleFullscreen();
     else if (DEBUG && /^[0-9]$/.test(k)) view = +k;
@@ -794,8 +794,15 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) keepP
 addEventListener('pagehide', keepPane);
 if (DEBUG) window.__keepPane = () => { paneDirty = true; return keepPane(); };
 
-// ---- 复原: the whole pane fogs up again (same as R)
-document.getElementById('reset').addEventListener('click', () => { renderer?.refog(false); hooks.interacted(); });
+// ---- 复原 (and R): a clean pane again - even fog everywhere, no oily traces of what was drawn, the
+// runs and big drops gone (only a fresh scatter of small ones)
+function refogAll() {
+  if (!renderer || !seeded) return;
+  renderer.refog(true);
+  drops.seed(size.cssW, size.cssH, null);
+  hooks.interacted();
+}
+document.getElementById('reset').addEventListener('click', refogAll);
 
 // ---- 分享: a picture of your window as it is now (your drawing, the fog, the view) with the photo's
 // credit and the address on it, shown in a small panel: share (where the system can), save, copy
