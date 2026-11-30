@@ -89,7 +89,7 @@ export function setup(signedInHook) {
   btn = document.createElement('button');
   btn.type = 'button';
   btn.id = 'acct';
-  links.insertBefore(btn, links.querySelector('a[href="fire/"]'));
+  links.appendChild(btn);                    // the bar's far right
   menu = document.createElement('div');
   menu.className = 'menu';
   menu.id = 'acctmenu';

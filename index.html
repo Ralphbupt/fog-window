@@ -70,6 +70,9 @@
   }
   /* narrow phones: a tighter bar so every button fits */
   @media (max-width: 440px) { #links { gap: 5px; } #links a, #links button { padding: 7px 8px; letter-spacing: .04em; } }
+  /* three groups: the window (换景 分享 全屏), the site (壁炉 反馈 源码 language), you (sign-in / your picture) */
+  #links a[href="fire/"], #links #acct { margin-left: 10px; }
+  @media (max-width: 440px) { #links a[href="fire/"], #links #acct { margin-left: 4px; } }
   #links button:disabled { opacity: .4; cursor: progress; }
   #links { transition: opacity .6s; }
   /* fullscreen: the buttons fade away while nobody moves */

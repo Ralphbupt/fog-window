@@ -156,7 +156,8 @@ export function langSwitch() {
   btn.id = 'lang';
   btn.title = 'Language / 语言 / 言語';
   btn.textContent = SHORT[LANG];
-  links.insertBefore(btn, links.querySelector('a[href*="github.com/Ralphbupt/fog-window"]:not([href*="issues"])') || null);
+  // after 源码, before the account button (always last)
+  links.insertBefore(btn, document.getElementById('acct'));
   const menu = document.createElement('div');
   menu.className = 'menu';
   menu.id = 'langs';
