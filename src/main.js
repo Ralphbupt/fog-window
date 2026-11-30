@@ -893,6 +893,10 @@ function snap() {
   x.font = `${Math.round(13 * k)}px -apple-system, "PingFang SC", "Hiragino Sans", "Helvetica Neue", sans-serif`;
   x.fillStyle = 'rgba(255, 238, 222, .85)';
   x.fillText(`${t('win.title')} · fog.liko.page`, W - 12 * k, H - 10 * k);
+  // and where the maker's games are, for whoever the picture reaches
+  x.font = `${Math.round(10.5 * k)}px -apple-system, "PingFang SC", "Hiragino Sans", "Helvetica Neue", sans-serif`;
+  x.fillStyle = 'rgba(255, 238, 222, .55)';
+  x.fillText(`${t('win.moreGames')} · matsuri.games`, W - 12 * k, H - 28 * k);
   flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on');
   c.toBlob((blob) => {
     if (!blob) return;
