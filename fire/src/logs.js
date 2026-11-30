@@ -8,7 +8,11 @@ export const SLOTS = [
   { a: [-0.205, 0.243, 0.222], b: [0.170, 0.214, 0.232], r: 0.043 },
   { a: [-0.245, 0.150, 0.150], b: [0.075, 0.205, 0.300], r: 0.038 },
   { a: [0.255, 0.170, 0.160], b: [-0.030, 0.262, 0.312], r: 0.040 },
+  // more wood (owner 11-30, "是不是可以多加一些木材"): a back log on the grate, and one across the top of the pile
+  { a: [-0.225, 0.168, 0.300], b: [0.215, 0.160, 0.305], r: 0.044 },
+  { a: [-0.150, 0.385, 0.200], b: [0.170, 0.378, 0.215], r: 0.040 },
 ];
+// (a held log is one more: the shaders take MAXLOG = 8)
 export const MAX_LOGS = SLOTS.length;
 
 const lerp = (a, b, t) => a + (b - a) * t;

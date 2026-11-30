@@ -318,7 +318,7 @@ vec4 flame(vec4 s, float fil, float wisp) {
   c += vec3(0.05, 0.12, 0.42) * smoothstep(0.55, 1.0, Y) * smoothstep(0.7, 0.2, T) * uFlameGain * 0.05;
   // smoke: what is left once the gas has cooled; it dims what is behind and catches a little firelight
   // the grid only knows where smoke is; how it looks is thin ribbons
-  float smoke = clamp(s.a * (0.03 + 1.6 * wisp), 0.0, 0.55) * smoothstep(0.55, 0.12, T);
+  float smoke = clamp(s.a * 0.16 * wisp, 0.0, 0.12) * smoothstep(0.55, 0.12, T);
   c += (vec3(0.34, 0.24, 0.16) * uSmokeLit + 0.025) * smoke;
   return vec4(c, clamp(body * 0.22 + smoke, 0.0, 0.65));
 }
@@ -420,8 +420,11 @@ vec4 layer(sampler2D st, vec3 dir, float y, float D, inout vec3 col) {
   vec2 wq = vec2(vnoise3(sq), vnoise3(sq + 17.0)) - 0.5;
   float climb = smoothstep(0.1, 0.7, uv.y);
   float wn = vnoise3(vec3(uv.x * 34.0 + wq.x * (3.0 + 16.0 * climb), uv.y * 4.0 - uTime * 0.8 + wq.y * 2.0, y * 11.0));
-  float rib = 1.0 - abs(2.0 * wn - 1.0);
-  float wisp = rib * rib * rib * rib * (0.5 + vnoise3(sq * 1.3 + 5.0));
+  // the shape is the simulation's smoke; the noise only breathes in it. Ridges or thresholds of the noise, drawn on
+  // every slice, stacked into rings and eyes (owner 11-30, "烟的效果")
+  float wisp = 0.45 + 0.55 * wn * (0.6 + 0.4 * vnoise3(sq * 1.3 + 5.0));
+  // over the wood the smoke is still thin; it shows as it climbs, so the logs are not veiled
+  s.a *= smoothstep(0.08, 0.4, uv.y);
   vec4 f = flame(s, fil, wisp);
   float vis = smoothstep(-0.012, 0.012, D - t);
   col = col * (1.0 - f.a * vis) + f.rgb * vis;
