@@ -111,7 +111,7 @@
 <script>
   // python -m http.server sends no Cache-Control: revalidate every module first, then start.
   (function () {
-    var files = ['src/main', 'src/shaders', 'src/sim', 'src/logs', 'src/sparks', 'src/mesh', 'src/audio', '../src/gl', '../src/shaders', '../src/i18n'];
+    var files = ['src/main', 'src/shaders', 'src/sim', 'src/logs', 'src/sparks', 'src/mesh', 'src/audio', '../src/gl', '../src/shaders', '../src/i18n', '../src/hits'];
     var go = function () { var s = document.createElement('script'); s.type = 'module'; s.src = 'src/main.js'; document.body.appendChild(s); };
     if (!window.fetch || location.protocol === 'file:') { go(); return; }
     Promise.all(files.map(function (f) { return fetch(f + '.js', { cache: 'no-cache' }).catch(function () {}); })).then(go, go);

@@ -1,5 +1,5 @@
 // Sign in with Google (optional): your window then lives on fog-api (server/) as well as in this
-// browser, so the phone and the computer show the same pane. Signed out, nothing leaves the browser.
+// browser, so the phone and the computer show the same pane. Signed out, the pane never leaves the browser.
 // Google's script is only loaded when you open the sign-in menu.
 import { LANG, t } from './i18n.js';
 import * as Pane from './pane.js';

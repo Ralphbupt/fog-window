@@ -8,10 +8,12 @@ import { Logs } from '../fire/src/logs.js';
 import * as MyPhoto from './photo.js';
 import * as Pane from './pane.js';
 import * as Account from './account.js';
+import * as Hits from './hits.js';
 import { LANG, t, applyStatic, langSwitch } from './i18n.js';
 
 applyStatic();
 langSwitch();
+Hits.start('fog');
 document.title = LANG === 'en' ? 'Fog Window' : t('win.title') + ' · Fog Window';
 
 const DEBUG = new URLSearchParams(location.search).has('debug');

@@ -10,7 +10,7 @@ DIR=/home/work/fog-api
 CLIENT_ID=255954520566-29hsc7mr48n735620v3kjjgjtv91iq9m.apps.googleusercontent.com
 
 ssh "$HOST" "mkdir -p $DIR /home/work/fog-data"
-rsync -a index.js google.js "$HOST:$DIR/"
+rsync -a index.js google.js hits.mjs "$HOST:$DIR/"
 ssh "$HOST" bash -s <<EOF
 set -e
 if [ ! -f $DIR/.env ]; then

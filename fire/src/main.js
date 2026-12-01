@@ -11,9 +11,11 @@ import { Sparks } from './sparks.js';
 import { LogMeshes } from './mesh.js';
 import { FireAudio } from './audio.js';
 import { LANG, t, applyStatic, langSwitch } from '../../src/i18n.js';
+import * as Hits from '../../src/hits.js';
 
 applyStatic();
 langSwitch();
+Hits.start('fire');
 document.title = LANG === 'en' ? 'Fireplace' : t('fire.title') + ' · Fireplace';
 
 const Q = new URLSearchParams(location.search);
