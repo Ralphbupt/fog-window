@@ -2,6 +2,15 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<script>
+  // Pages serves this page for any unknown address (a link with text glued on, a typo). Go to the page that
+  // was meant: /fire/... to the fireplace, anything else to the window, keeping ?query and #hash.
+  (function () {
+    var p = location.pathname;
+    if (p === '/' || p === '/index.html' || location.protocol === 'file:' || /^(localhost|127\.)/.test(location.hostname)) return;
+    location.replace((p.indexOf('/fire/') === 0 ? '/fire/' : '/') + location.search + location.hash);
+  })();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>雾窗 · Fog Window</title>
